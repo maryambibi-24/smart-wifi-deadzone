@@ -1,0 +1,55 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Smart Wi-Fi Diagnosis System</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <div class="container">
+
+        <h1>Smart Wi-Fi Diagnosis System</h1>
+
+        <p>
+            Wi-Fi Coverage Mapping and Root-Cause Diagnosis
+        </p>
+
+        <div class="status-card">
+
+            <h2>Application Status</h2>
+
+            <h3 id="status">Checking...</h3>
+
+            <p id="database">Connecting to database...</p>
+
+        </div>
+
+    </div>
+
+    <script>
+        fetch("/api/status")
+            .then(response => response.json())
+            .then(data => {
+
+                document.getElementById("status").textContent =
+                    data.status;
+
+                document.getElementById("database").textContent =
+                    "Database: " + data.database;
+
+            })
+            .catch(error => {
+                document.getElementById("status").textContent =
+                    "Connection Failed";
+            });
+    </script>
+
+</body>
+</html>

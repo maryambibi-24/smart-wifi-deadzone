@@ -1,0 +1,40 @@
+
+{% extends "base.html" %}
+
+{% block title %}Coverage Mapping | WiFiSense{% endblock %}
+{% block page_heading %}Coverage Mapping{% endblock %}
+
+{% block content %}
+
+<div class="page-intro">
+    <h1>Wi-Fi Coverage Mapping</h1>
+    <p>Visualize wireless signal distribution across your building.</p>
+</div>
+
+<div class="panel">
+    <div class="panel-header">
+        <h3>Floor Plan Management</h3>
+        <i class="fa-solid fa-map"></i>
+    </div>
+
+    <div class="upload-area">
+        <i class="fa-solid fa-cloud-arrow-up"></i>
+        <h3>Upload Your Floor Plan</h3>
+        <p>Floor plan upload and location marking will be implemented in Phase 4.</p>
+        <p class="small-label">Supported formats: PNG, JPG, JPEG</p>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-header">
+        <h3>Coverage Heat Map</h3>
+    </div>
+
+    <div class="empty-state">
+        <i class="fa-solid fa-map-location-dot"></i>
+        <h3>No Heat Map Available</h3>
+        <p>Collect Wi-Fi signal measurements to generate your coverage map.</p>
+    </div>
+</div>
+
+{% endblock %}

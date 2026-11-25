@@ -1,0 +1,27 @@
+
+{% extends "base.html" %}
+
+{% block title %}Reports | WiFiSense{% endblock %}
+{% block page_heading %}Diagnostic Reports{% endblock %}
+
+{% block content %}
+
+<div class="page-intro">
+    <h1>Network Reports</h1>
+    <p>View and generate reports about your Wi-Fi network performance.</p>
+</div>
+
+<div class="panel">
+    <div class="panel-header">
+        <h3>Report Center</h3>
+        <i class="fa-solid fa-file-lines"></i>
+    </div>
+
+    <div class="empty-state">
+        <i class="fa-solid fa-file-circle-xmark"></i>
+        <h3>No Reports Generated</h3>
+        <p>Your coverage and diagnostic reports will appear here.</p>
+    </div>
+</div>
+
+{% endblock %}

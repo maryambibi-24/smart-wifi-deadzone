@@ -1,0 +1,48 @@
+
+{% extends "base.html" %}
+
+{% block title %}Wi-Fi Scanner | WiFiSense{% endblock %}
+{% block page_heading %}Wi-Fi Scanner{% endblock %}
+
+{% block content %}
+
+<div class="page-intro">
+    <h1>Wireless Network Scanner</h1>
+    <p>Discover your connected Wi-Fi network and examine its signal information.</p>
+</div>
+
+<div class="panel">
+    <div class="panel-header">
+        <h3>Connected Network Information</h3>
+        <i class="fa-solid fa-wifi"></i>
+    </div>
+
+    <div class="info-grid">
+        <div class="info-item">
+            <span>Network Name (SSID)</span>
+            <h3>Not Scanned</h3>
+        </div>
+
+        <div class="info-item">
+            <span>Signal Strength</span>
+            <h3>--</h3>
+        </div>
+
+        <div class="info-item">
+            <span>Wi-Fi Channel</span>
+            <h3>--</h3>
+        </div>
+
+        <div class="info-item">
+            <span>Frequency</span>
+            <h3>--</h3>
+        </div>
+    </div>
+
+    <div class="notice">
+        <i class="fa-solid fa-circle-info"></i>
+        Actual wireless scanning will be implemented in Phase 3.
+    </div>
+</div>
+
+{% endblock %}

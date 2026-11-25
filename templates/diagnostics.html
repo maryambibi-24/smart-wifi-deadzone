@@ -1,0 +1,76 @@
+
+{% extends "base.html" %}
+
+{% block title %}Network Diagnostics | WiFiSense{% endblock %}
+{% block page_heading %}Network Diagnostics{% endblock %}
+
+{% block content %}
+
+<div class="page-intro">
+    <h1>Network Diagnostic Center</h1>
+    <p>Examine network connectivity and investigate performance issues.</p>
+</div>
+
+<div class="stats-grid">
+
+    <div class="stat-card">
+        <div class="stat-icon blue"><i class="fa-solid fa-server"></i></div>
+        <p>Gateway Test</p>
+        <h2>Not Tested</h2>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon green"><i class="fa-solid fa-stopwatch"></i></div>
+        <p>Ping / Latency</p>
+        <h2>-- ms</h2>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon orange"><i class="fa-solid fa-chart-line"></i></div>
+        <p>Packet Loss</p>
+        <h2>-- %</h2>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon purple"><i class="fa-solid fa-globe"></i></div>
+        <p>DNS Resolution</p>
+        <h2>Not Tested</h2>
+    </div>
+
+</div>
+
+<div class="panel">
+    <h3>Available Diagnostic Tests</h3>
+
+    <div class="diagnostic-list">
+        <div class="diagnostic-item">
+            <i class="fa-solid fa-network-wired"></i>
+            <div>
+                <h4>Gateway Reachability</h4>
+                <p>Check communication with your local router.</p>
+            </div>
+        </div>
+
+        <div class="diagnostic-item">
+            <i class="fa-solid fa-stopwatch"></i>
+            <div>
+                <h4>Latency and Packet Loss</h4>
+                <p>Measure response time and lost packets.</p>
+            </div>
+        </div>
+
+        <div class="diagnostic-item">
+            <i class="fa-solid fa-globe"></i>
+            <div>
+                <h4>Internet and DNS Connectivity</h4>
+                <p>Check external connectivity and domain resolution.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="notice">
+        Diagnostic execution will be implemented in Phase 6.
+    </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,131 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{% block title %}Smart Wi-Fi Diagnosis{% endblock %}</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+</head>
+
+<body>
+
+<div class="app-container">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+
+        <div class="logo">
+            <i class="fa-solid fa-wifi"></i>
+            <span>WiFi<span class="logo-highlight">Sense</span></span>
+        </div>
+
+        <p class="menu-heading">MAIN MENU</p>
+
+        <nav class="navigation">
+
+            <a href="{{ url_for('home') }}"
+               class="{% if request.endpoint == 'home' %}active{% endif %}">
+                <i class="fa-solid fa-chart-pie"></i>
+                <span>Dashboard</span>
+            </a>
+
+            <a href="{{ url_for('wifi_scanner') }}"
+               class="{% if request.endpoint == 'wifi_scanner' %}active{% endif %}">
+                <i class="fa-solid fa-wifi"></i>
+                <span>Wi-Fi Scanner</span>
+            </a>
+
+            <a href="{{ url_for('coverage_mapping') }}"
+               class="{% if request.endpoint == 'coverage_mapping' %}active{% endif %}">
+                <i class="fa-solid fa-map"></i>
+                <span>Coverage Mapping</span>
+            </a>
+
+            <a href="{{ url_for('diagnostics') }}"
+               class="{% if request.endpoint == 'diagnostics' %}active{% endif %}">
+                <i class="fa-solid fa-stethoscope"></i>
+                <span>Network Diagnostics</span>
+            </a>
+
+            <a href="{{ url_for('diagnosis') }}"
+               class="{% if request.endpoint == 'diagnosis' %}active{% endif %}">
+                <i class="fa-solid fa-magnifying-glass-chart"></i>
+                <span>Root-Cause Analysis</span>
+            </a>
+
+        </nav>
+
+        <p class="menu-heading">MANAGEMENT</p>
+
+        <nav class="navigation">
+
+            <a href="{{ url_for('history') }}"
+               class="{% if request.endpoint == 'history' %}active{% endif %}">
+                <i class="fa-solid fa-clock-rotate-left"></i>
+                <span>History</span>
+            </a>
+
+            <a href="{{ url_for('reports') }}"
+               class="{% if request.endpoint == 'reports' %}active{% endif %}">
+                <i class="fa-solid fa-file-lines"></i>
+                <span>Reports</span>
+            </a>
+
+        </nav>
+
+        <div class="sidebar-footer">
+            <i class="fa-solid fa-shield-halved"></i>
+            <span>Smart Network Monitoring</span>
+        </div>
+
+    </aside>
+
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+        <header class="topbar">
+
+            <div>
+                <h2>{% block page_heading %}Dashboard{% endblock %}</h2>
+                <p>Wi-Fi Coverage & Network Intelligence</p>
+            </div>
+
+            <div class="topbar-right">
+                <div class="system-status">
+                    <span class="status-dot"></span>
+                    Local System
+                </div>
+
+                <div class="profile-icon">
+                    <i class="fa-solid fa-user"></i>
+                </div>
+            </div>
+
+        </header>
+
+
+        <section class="page-content">
+
+            {% block content %}
+            {% endblock %}
+
+        </section>
+
+        <footer class="footer">
+            Smart WiFiSense &copy; 2026 | Network Monitoring System
+        </footer>
+
+    </main>
+
+</div>
+
+</body>
+</html>

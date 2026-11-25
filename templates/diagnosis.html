@@ -1,0 +1,57 @@
+
+{% extends "base.html" %}
+
+{% block title %}Root-Cause Analysis | WiFiSense{% endblock %}
+{% block page_heading %}Root-Cause Analysis{% endblock %}
+
+{% block content %}
+
+<div class="page-intro">
+    <h1>Root-Cause Analysis</h1>
+    <p>Understand the possible reasons behind your network problems.</p>
+</div>
+
+<div class="panel">
+    <div class="panel-header">
+        <h3>Diagnosis Overview</h3>
+        <i class="fa-solid fa-magnifying-glass-chart"></i>
+    </div>
+
+    <div class="empty-state">
+        <i class="fa-solid fa-stethoscope"></i>
+        <h3>No Diagnosis Available</h3>
+        <p>Run network diagnostic tests and collect signal measurements to identify possible causes.</p>
+    </div>
+</div>
+
+<div class="panel">
+    <h3>Possible Network Issues</h3>
+
+    <div class="diagnostic-list">
+        <div class="diagnostic-item">
+            <i class="fa-solid fa-wifi"></i>
+            <div>
+                <h4>Weak Wi-Fi Coverage</h4>
+                <p>Possible wireless signal coverage problem.</p>
+            </div>
+        </div>
+
+        <div class="diagnostic-item">
+            <i class="fa-solid fa-server"></i>
+            <div>
+                <h4>Gateway Connectivity</h4>
+                <p>Possible router or local network issue.</p>
+            </div>
+        </div>
+
+        <div class="diagnostic-item">
+            <i class="fa-solid fa-globe"></i>
+            <div>
+                <h4>DNS Resolution</h4>
+                <p>Possible domain name resolution failure.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

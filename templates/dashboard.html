@@ -1,0 +1,146 @@
+
+{% extends "base.html" %}
+
+{% block title %}Dashboard | WiFiSense{% endblock %}
+
+{% block page_heading %}Dashboard Overview{% endblock %}
+
+{% block content %}
+
+<div class="welcome-section">
+    <div>
+        <h1>Welcome to WiFiSense</h1>
+        <p>Monitor your Wi-Fi coverage and investigate network problems.</p>
+    </div>
+
+    <div class="date-label">
+        <i class="fa-regular fa-calendar"></i>
+        Network Overview
+    </div>
+</div>
+
+
+<!-- Statistics Cards -->
+<div class="stats-grid">
+
+    <div class="stat-card">
+        <div class="stat-icon blue">
+            <i class="fa-solid fa-wifi"></i>
+        </div>
+        <p>Signal Strength</p>
+        <h2>--</h2>
+        <span>Awaiting scanner integration</span>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon green">
+            <i class="fa-solid fa-location-dot"></i>
+        </div>
+        <p>Scanned Locations</p>
+        <h2>0</h2>
+        <span>No measurements yet</span>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon orange">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <p>Weak Signal Areas</p>
+        <h2>0</h2>
+        <span>Awaiting coverage mapping</span>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon purple">
+            <i class="fa-solid fa-gauge-high"></i>
+        </div>
+        <p>Network Latency</p>
+        <h2>--</h2>
+        <span>Awaiting diagnostic tests</span>
+    </div>
+
+</div>
+
+
+<!-- Main Dashboard Sections -->
+<div class="dashboard-grid">
+
+    <div class="panel">
+        <div class="panel-header">
+            <h3>Network Health</h3>
+            <i class="fa-solid fa-heart-pulse"></i>
+        </div>
+
+        <div class="health-content">
+            <div class="health-circle">
+                <i class="fa-solid fa-wifi"></i>
+            </div>
+
+            <h2>Not Tested</h2>
+
+            <p>
+                Run network diagnostics to evaluate
+                your connection health.
+            </p>
+        </div>
+    </div>
+
+
+    <div class="panel">
+        <div class="panel-header">
+            <h3>Quick Actions</h3>
+            <i class="fa-solid fa-bolt"></i>
+        </div>
+
+        <div class="quick-actions">
+
+            <a href="{{ url_for('wifi_scanner') }}" class="action-item">
+                <i class="fa-solid fa-wifi"></i>
+                <div>
+                    <h4>Scan Wi-Fi</h4>
+                    <p>View wireless network information</p>
+                </div>
+                <i class="fa-solid fa-arrow-right"></i>
+            </a>
+
+            <a href="{{ url_for('coverage_mapping') }}" class="action-item">
+                <i class="fa-solid fa-map"></i>
+                <div>
+                    <h4>Map Coverage</h4>
+                    <p>Analyze wireless coverage areas</p>
+                </div>
+                <i class="fa-solid fa-arrow-right"></i>
+            </a>
+
+            <a href="{{ url_for('diagnostics') }}" class="action-item">
+                <i class="fa-solid fa-stethoscope"></i>
+                <div>
+                    <h4>Run Diagnostics</h4>
+                    <p>Investigate network problems</p>
+                </div>
+                <i class="fa-solid fa-arrow-right"></i>
+            </a>
+
+        </div>
+    </div>
+
+</div>
+
+
+<!-- Recent Activity -->
+<div class="panel recent-panel">
+
+    <div class="panel-header">
+        <h3>Recent Network Activity</h3>
+        <span class="small-label">Latest records</span>
+    </div>
+
+    <div class="empty-state">
+        <i class="fa-solid fa-folder-open"></i>
+        <h3>No Activity Yet</h3>
+        <p>Your network measurements and diagnostic results will appear here.</p>
+    </div>
+
+</div>
+
+{% endblock %}
