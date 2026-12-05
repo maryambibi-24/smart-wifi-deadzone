@@ -17,10 +17,10 @@
         <i class="fa-solid fa-magnifying-glass-chart"></i>
     </div>
 
-    <div class="empty-state">
+    <div class="empty-state" id="diagnosisOverview">
         <i class="fa-solid fa-stethoscope"></i>
-        <h3>No Diagnosis Available</h3>
-        <p>Run network diagnostic tests and collect signal measurements to identify possible causes.</p>
+        <h3>Loading Analysis...</h3>
+        <p>Evaluating coverage measurements and diagnostic checks.</p>
     </div>
 </div>
 
@@ -53,5 +53,34 @@
         </div>
     </div>
 </div>
+
+<script>
+async function loadDiagnosis() {
+    try {
+        const response = await fetch("/api/diagnosis");
+        const data = await response.json();
+        if (!data.success) return;
+        const overview = document.getElementById("diagnosisOverview");
+        overview.className = "diagnosis-status diagnosis-" + data.severity;
+        overview.innerHTML =
+            '<i class="fa-solid fa-' + (data.severity === "healthy" ? "circle-check" : "triangle-exclamation") + '"></i>' +
+            '<h3>' + escapeDiagnosis(data.status) + '</h3>' +
+            '<p>' + escapeDiagnosis(data.summary) + '</p>' +
+            '<div class="diagnosis-metrics">' +
+            '<span>Average signal: <strong>' + (data.average_signal == null ? "--" : data.average_signal + "%") + '</strong></span>' +
+            '<span>Weak readings: <strong>' + data.weak_locations + '</strong></span>' +
+            '<span>Failed checks: <strong>' + data.failed_checks + '</strong></span>' +
+            '</div>';
+    } catch (error) {
+        console.error("Diagnosis loading failed:", error);
+    }
+}
+function escapeDiagnosis(value) {
+    const element = document.createElement("div");
+    element.textContent = value == null ? "" : value;
+    return element.innerHTML;
+}
+document.addEventListener("DOMContentLoaded", loadDiagnosis);
+</script>
 
 {% endblock %}

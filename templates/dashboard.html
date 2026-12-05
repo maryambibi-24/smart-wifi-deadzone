@@ -28,8 +28,8 @@
             <i class="fa-solid fa-wifi"></i>
         </div>
         <p>Signal Strength</p>
-        <h2>--</h2>
-        <span>Awaiting scanner integration</span>
+        <h2 id="dashboardSignal">--</h2>
+        <span id="dashboardSignalLabel">Awaiting measurements</span>
     </div>
 
     <div class="stat-card">
@@ -37,7 +37,7 @@
             <i class="fa-solid fa-location-dot"></i>
         </div>
         <p>Scanned Locations</p>
-        <h2>0</h2>
+        <h2 id="dashboardLocations">0</h2>
         <span>No measurements yet</span>
     </div>
 
@@ -46,17 +46,17 @@
             <i class="fa-solid fa-triangle-exclamation"></i>
         </div>
         <p>Weak Signal Areas</p>
-        <h2>0</h2>
-        <span>Awaiting coverage mapping</span>
+        <h2 id="dashboardWeak">0</h2>
+        <span id="dashboardWeakLabel">Awaiting coverage mapping</span>
     </div>
 
     <div class="stat-card">
         <div class="stat-icon purple">
-            <i class="fa-solid fa-gauge-high"></i>
+            <i class="fa-solid fa-stethoscope"></i>
         </div>
-        <p>Network Latency</p>
-        <h2>--</h2>
-        <span>Awaiting diagnostic tests</span>
+        <p>Diagnostic Runs</p>
+        <h2 id="dashboardDiagnostics">0</h2>
+        <span>Saved network checks</span>
     </div>
 
 </div>
@@ -76,11 +76,11 @@
                 <i class="fa-solid fa-wifi"></i>
             </div>
 
-            <h2>Not Tested</h2>
+            <h2 id="dashboardHealth">Coverage Ready</h2>
 
             <p>
-                Run network diagnostics to evaluate
-                your connection health.
+                Use Wi-Fi scanning and coverage mapping
+                to monitor your network.
             </p>
         </div>
     </div>
@@ -116,7 +116,7 @@
                 <i class="fa-solid fa-stethoscope"></i>
                 <div>
                     <h4>Run Diagnostics</h4>
-                    <p>Investigate network problems</p>
+                    <p>Test internet, latency, packet loss, and DNS</p>
                 </div>
                 <i class="fa-solid fa-arrow-right"></i>
             </a>
@@ -135,12 +135,63 @@
         <span class="small-label">Latest records</span>
     </div>
 
-    <div class="empty-state">
+    <div class="empty-state" id="dashboardActivityEmpty">
         <i class="fa-solid fa-folder-open"></i>
         <h3>No Activity Yet</h3>
         <p>Your network measurements and diagnostic results will appear here.</p>
     </div>
+    <div id="dashboardActivity" class="activity-list"></div>
 
 </div>
+
+<script>
+async function loadDashboardSummary() {
+    try {
+        const response = await fetch("/api/dashboard/summary");
+        const data = await response.json();
+        if (!data.success) return;
+
+        document.getElementById("dashboardLocations").textContent = data.location_count;
+        document.getElementById("dashboardWeak").textContent = data.weak_count;
+        document.getElementById("dashboardDiagnostics").textContent = data.diagnostic_count;
+        document.getElementById("dashboardHealth").textContent = data.health;
+
+        const signal = document.getElementById("dashboardSignal");
+        if (data.signal !== null) {
+            signal.textContent = data.signal + "%";
+            document.getElementById("dashboardSignalLabel").textContent =
+                data.signal >= 70 ? "Strong signal" : data.signal >= 40 ? "Moderate signal" : "Weak signal";
+        }
+
+        const empty = document.getElementById("dashboardActivityEmpty");
+        const activity = document.getElementById("dashboardActivity");
+        activity.innerHTML = "";
+        if (data.activity.length === 0) {
+            empty.hidden = false;
+        } else {
+            empty.hidden = true;
+            data.activity.forEach(item => {
+                const row = document.createElement("div");
+                row.className = "activity-item";
+                row.innerHTML =
+                    '<div><strong>' + escapeHtml(item.title) + '</strong><p>' +
+                    escapeHtml(item.detail) + '</p></div><span>' +
+                    escapeHtml(item.created_at || "") + "</span>";
+                activity.appendChild(row);
+            });
+        }
+    } catch (error) {
+        console.error("Dashboard summary failed:", error);
+    }
+}
+
+function escapeHtml(value) {
+    const element = document.createElement("div");
+    element.textContent = value == null ? "" : value;
+    return element.innerHTML;
+}
+
+document.addEventListener("DOMContentLoaded", loadDashboardSummary);
+</script>
 
 {% endblock %}

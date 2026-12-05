@@ -19,8 +19,12 @@ CREATE TABLE IF NOT EXISTS wifi_readings (
 CREATE TABLE IF NOT EXISTS diagnostic_tests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER,
-    test_type TEXT,
-    test_result TEXT,
+    map_point_id INTEGER,
+    test_type TEXT NOT NULL,
+    test_status TEXT,
+    test_value TEXT,
+    test_details TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (project_id) REFERENCES projects(id)
 );
+

@@ -2,47 +2,305 @@
 {% extends "base.html" %}
 
 {% block title %}Wi-Fi Scanner | WiFiSense{% endblock %}
+
 {% block page_heading %}Wi-Fi Scanner{% endblock %}
 
 {% block content %}
 
 <div class="page-intro">
-    <h1>Wireless Network Scanner</h1>
-    <p>Discover your connected Wi-Fi network and examine its signal information.</p>
+    <div>
+        <h1>Wireless Network Scanner</h1>
+        <p>Monitor your connected wireless network and signal information.</p>
+    </div>
+
+    <button class="scan-button" id="scanBtn" onclick="scanWifi()">
+        <i class="fa-solid fa-rotate"></i>
+        Scan Wi-Fi
+    </button>
 </div>
 
-<div class="panel">
+
+<!-- Connection Status -->
+
+<div class="panel connection-panel">
+
     <div class="panel-header">
-        <h3>Connected Network Information</h3>
-        <i class="fa-solid fa-wifi"></i>
+        <h3>Connection Status</h3>
+
+        <span class="connection-badge" id="connectionStatus">
+            Not Scanned
+        </span>
+    </div>
+
+    <div class="connected-network">
+
+        <div class="network-icon">
+            <i class="fa-solid fa-wifi"></i>
+        </div>
+
+        <div>
+            <span class="small-label">CONNECTED NETWORK</span>
+
+            <h2 id="ssid">Not Scanned</h2>
+
+            <p id="interfaceName">Wireless interface information</p>
+        </div>
+
+    </div>
+
+    <div id="scanMessage" class="scan-message">
+        Click Scan Wi-Fi to retrieve actual network information.
+    </div>
+
+</div>
+
+
+<!-- Wi-Fi Information -->
+
+<div class="stats-grid wifi-stats">
+
+    <div class="stat-card">
+        <div class="stat-icon blue">
+            <i class="fa-solid fa-signal"></i>
+        </div>
+
+        <p>Signal Strength</p>
+
+        <h2 id="signal">--</h2>
+
+        <div class="signal-progress">
+            <div id="signalBar"></div>
+        </div>
+
+    </div>
+
+
+    <div class="stat-card">
+        <div class="stat-icon green">
+            <i class="fa-solid fa-tower-broadcast"></i>
+        </div>
+
+        <p>Wi-Fi Channel</p>
+
+        <h2 id="channel">--</h2>
+
+        <span>Current connected channel</span>
+    </div>
+
+
+    <div class="stat-card">
+        <div class="stat-icon orange">
+            <i class="fa-solid fa-wave-square"></i>
+        </div>
+
+        <p>Frequency</p>
+
+        <h2 id="frequency">--</h2>
+
+        <span>Reported frequency band</span>
+    </div>
+
+
+    <div class="stat-card">
+        <div class="stat-icon purple">
+            <i class="fa-solid fa-network-wired"></i>
+        </div>
+
+        <p>Radio Type</p>
+
+        <h2 id="radioType">--</h2>
+
+        <span>Wireless standard</span>
+    </div>
+
+</div>
+
+
+<!-- Additional Information -->
+
+<div class="panel">
+
+    <div class="panel-header">
+        <h3>Additional Network Information</h3>
+
+        <i class="fa-solid fa-circle-info"></i>
     </div>
 
     <div class="info-grid">
+
         <div class="info-item">
-            <span>Network Name (SSID)</span>
-            <h3>Not Scanned</h3>
+            <span>Access Point BSSID</span>
+            <h3 id="bssid">--</h3>
         </div>
 
         <div class="info-item">
-            <span>Signal Strength</span>
-            <h3>--</h3>
+            <span>Wireless Interface</span>
+            <h3 id="interface">--</h3>
         </div>
 
         <div class="info-item">
-            <span>Wi-Fi Channel</span>
-            <h3>--</h3>
+            <span>Receive Rate</span>
+            <h3 id="receiveRate">--</h3>
         </div>
 
         <div class="info-item">
-            <span>Frequency</span>
-            <h3>--</h3>
+            <span>Transmit Rate</span>
+            <h3 id="transmitRate">--</h3>
         </div>
+
     </div>
 
-    <div class="notice">
-        <i class="fa-solid fa-circle-info"></i>
-        Actual wireless scanning will be implemented in Phase 3.
-    </div>
 </div>
+
+
+<div class="panel">
+
+    <div class="panel-header">
+        <h3>Scanner Information</h3>
+        <i class="fa-solid fa-clock"></i>
+    </div>
+
+    <p class="scanner-time">
+        Last scan: <span id="lastScan">Not scanned yet</span>
+    </p>
+
+</div>
+
+
+<script>
+
+async function scanWifi() {
+
+    const button = document.getElementById("scanBtn");
+
+    const message = document.getElementById("scanMessage");
+
+    button.disabled = true;
+
+    button.innerHTML =
+        '<i class="fa-solid fa-spinner fa-spin"></i> Scanning...';
+
+    message.textContent = "Retrieving Wi-Fi information...";
+
+    try {
+
+        const response = await fetch("/api/wifi/scan");
+
+        const data = await response.json();
+
+        if (!data.success) {
+
+            message.textContent = data.message;
+
+            document.getElementById("connectionStatus").textContent =
+                "Scan Failed";
+
+            return;
+        }
+
+        if (!data.connected) {
+
+            document.getElementById("connectionStatus").textContent =
+                "Disconnected";
+
+            document.getElementById("ssid").textContent =
+                "No Active Connection";
+
+            message.textContent = data.message;
+
+            return;
+        }
+
+
+        // Display connected network
+
+        document.getElementById("ssid").textContent =
+            data.ssid;
+
+        document.getElementById("interfaceName").textContent =
+            data.interface;
+
+        document.getElementById("interface").textContent =
+            data.interface;
+
+        document.getElementById("bssid").textContent =
+            data.bssid;
+
+        // Signal Strength
+
+        document.getElementById("signal").textContent =
+            data.signal;
+
+        const percentage = parseInt(data.signal);
+
+        const signalBar = document.getElementById("signalBar");
+
+        if (!Number.isNaN(percentage)) {
+
+            signalBar.style.width =
+                Math.min(100, Math.max(0, percentage)) + "%";
+
+        } else {
+
+            signalBar.style.width = "0%";
+
+        }
+
+
+        // Channel and frequency
+
+        document.getElementById("channel").textContent =
+            data.channel;
+
+        document.getElementById("frequency").textContent =
+            data.frequency;
+
+        document.getElementById("radioType").textContent =
+            data.radio_type;
+
+
+        // Network rates
+
+        document.getElementById("receiveRate").textContent =
+            data.receive_rate + " Mbps";
+
+        document.getElementById("transmitRate").textContent =
+            data.transmit_rate + " Mbps";
+
+
+        // Connection status
+
+        document.getElementById("connectionStatus").textContent =
+            "Connected";
+
+        document.getElementById("scanMessage").textContent =
+            "Wi-Fi information retrieved successfully.";
+
+        document.getElementById("lastScan").textContent =
+            new Date().toLocaleString();
+
+    }
+
+    catch (error) {
+
+        message.textContent =
+            "Unable to communicate with the Flask server.";
+
+        console.error(error);
+
+    }
+
+    finally {
+
+        button.disabled = false;
+
+        button.innerHTML =
+            '<i class="fa-solid fa-rotate"></i> Scan Wi-Fi';
+
+    }
+
+}
+
+</script>
 
 {% endblock %}

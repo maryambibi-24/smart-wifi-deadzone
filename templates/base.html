@@ -48,6 +48,12 @@
                 <span>Coverage Mapping</span>
             </a>
 
+            <a href="{{ url_for('router_recommendation') }}"
+               class="{% if request.endpoint == 'router_recommendation' %}active{% endif %}">
+                <i class="fa-solid fa-wifi"></i>
+                <span>Router Placement</span>
+            </a>
+
             <a href="{{ url_for('diagnostics') }}"
                class="{% if request.endpoint == 'diagnostics' %}active{% endif %}">
                 <i class="fa-solid fa-stethoscope"></i>

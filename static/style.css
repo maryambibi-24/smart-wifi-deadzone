@@ -553,3 +553,768 @@ a {
         flex-direction: column;
     }
 }
+
+/* WIFI SCANNER PAGE */
+
+.scan-button {
+    background: #0284c7;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 20px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.scan-button:hover {
+    background: #0369a1;
+}
+
+.scan-button:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.connection-panel {
+    margin-bottom: 22px;
+}
+
+.connection-badge {
+    background: #e0f2fe;
+    color: #0284c7;
+    padding: 7px 12px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.connected-network {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 10px 0;
+}
+
+.network-icon {
+    width: 65px;
+    height: 65px;
+    background: #e0f2fe;
+    color: #0284c7;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    font-size: 26px;
+}
+
+.connected-network h2 {
+    font-size: 22px;
+    margin: 7px 0;
+}
+
+.connected-network p {
+    color: #64748b;
+    font-size: 12px;
+}
+
+.scan-message {
+    background: #f1f5f9;
+    padding: 12px;
+    border-radius: 7px;
+    color: #475569;
+    font-size: 12px;
+    margin-top: 15px;
+}
+
+.signal-progress {
+    height: 7px;
+    background: #e2e8f0;
+    border-radius: 10px;
+    margin-top: 12px;
+    overflow: hidden;
+}
+
+.signal-progress div {
+    height: 100%;
+    width: 0%;
+    background: #16a34a;
+    border-radius: 10px;
+    transition: width 0.4s ease;
+}
+
+.scanner-time {
+    color: #64748b;
+    font-size: 13px;
+}
+
+.scanner-time span {
+    color: #0284c7;
+    font-weight: bold;
+}
+
+@media (max-width: 700px) {
+    .page-intro {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .scan-button {
+        width: 100%;
+    }
+}
+
+/* PHASE 4 - FLOOR PLAN MAPPING */
+
+[hidden] {
+    display: none !important;
+}
+
+.upload-area input[type="file"] {
+    display: block;
+    margin: 18px auto;
+    max-width: 100%;
+    font-size: 12px;
+}
+
+.floorplan-wrapper {
+    position: relative;
+    width: 100%;
+    max-height: 650px;
+    overflow: hidden;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #f8fafc;
+    cursor: crosshair;
+}
+
+.floorplan-wrapper img {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+}
+
+.markers-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.map-marker {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 29px;
+    height: 29px;
+    border: 3px solid white;
+    border-radius: 50%;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+    pointer-events: auto;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    z-index: 2;
+}
+
+.map-marker.strong {
+    background: #16a34a;
+}
+
+.map-marker.moderate {
+    background: #eab308;
+}
+
+.map-marker.weak {
+    background: #dc2626;
+}
+
+.map-marker.unknown {
+    background: #64748b;
+}
+
+.selected-marker {
+    position: absolute;
+    width: 19px;
+    height: 19px;
+    border: 3px solid white;
+    background: #0284c7;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 5px rgba(2,132,199,0.25);
+    z-index: 3;
+}
+
+.map-instructions {
+    margin-top: 15px;
+    padding: 13px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 12px;
+    border-radius: 8px;
+}
+
+.map-instructions i {
+    margin-right: 7px;
+}
+
+.location-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.location-form label {
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.location-form input {
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    outline: none;
+    font-size: 13px;
+}
+
+.location-form input:focus {
+    border-color: #0284c7;
+}
+
+.coordinate-info {
+    display: flex;
+    gap: 15px;
+    margin: 10px 0;
+}
+
+.coordinate-info div {
+    flex: 1;
+    background: #f1f5f9;
+    padding: 14px;
+    border-radius: 8px;
+}
+
+.coordinate-info span {
+    display: block;
+    color: #64748b;
+    font-size: 11px;
+    margin-bottom: 7px;
+}
+
+.coordinate-info strong {
+    color: #0284c7;
+    font-size: 16px;
+}
+
+.cancel-button {
+    padding: 11px;
+    border: 1px solid #cbd5e1;
+    background: white;
+    border-radius: 8px;
+    cursor: pointer;
+    color: #475569;
+}
+
+.table-responsive {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.mapping-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 550px;
+    text-align: left;
+}
+
+.mapping-table th {
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 12px;
+    padding: 14px;
+}
+
+.mapping-table td {
+    padding: 14px;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 12px;
+}
+
+.status-strong {
+    color: #16a34a;
+    font-weight: bold;
+}
+
+.status-moderate {
+    color: #b45309;
+    font-weight: bold;
+}
+
+.status-weak {
+    color: #dc2626;
+    font-weight: bold;
+}
+
+.status-unknown {
+    color: #64748b;
+    font-weight: bold;
+}
+
+/* SMART ROUTER PLACEMENT */
+
+.recommendation-modes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.recommendation-mode {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 17px;
+    border: 1px solid #dbe4ef;
+    border-radius: 9px;
+    cursor: pointer;
+}
+
+.recommendation-mode.selected {
+    border-color: #0284c7;
+    background: #f0f9ff;
+}
+
+.recommendation-mode input {
+    margin-top: 3px;
+    accent-color: #0284c7;
+}
+
+.recommendation-mode strong,
+.recommendation-mode small {
+    display: block;
+}
+
+.recommendation-mode strong {
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+
+.recommendation-mode small {
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.router-location-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 18px;
+}
+
+.router-location-actions .small-label {
+    margin: 0;
+}
+
+.recommendation-map-wrapper {
+    max-height: none;
+    overflow: hidden;
+    cursor: crosshair;
+}
+
+.recommendation-map-wrapper img {
+    pointer-events: none;
+}
+
+.recommendation-marker {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    z-index: 3;
+    width: 14px;
+    height: 14px;
+    border: 2px solid white;
+    border-radius: 50%;
+    box-shadow: 0 1px 5px rgba(15, 23, 42, 0.45);
+    pointer-events: none;
+}
+
+.recommendation-marker.measured-dot {
+    background: #dc2626;
+}
+
+.recommendation-marker.router-dot {
+    width: 22px;
+    height: 22px;
+    background: #7c3aed;
+    box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.2);
+}
+
+.recommendation-marker.relocation-dot {
+    width: 22px;
+    height: 22px;
+    background: #0284c7;
+    box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.2);
+}
+
+.recommendation-marker.access-point-dot {
+    width: 22px;
+    height: 22px;
+    background: #ea580c;
+    border-radius: 4px;
+    box-shadow: 0 0 0 4px rgba(234, 88, 12, 0.2);
+}
+
+.recommendation-marker.pending-dot {
+    background: #7c3aed;
+    outline: 3px dashed white;
+}
+
+.recommendation-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    margin-top: 16px;
+    color: #475569;
+    font-size: 11px;
+}
+
+.recommendation-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.legend-dot {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border: 1px solid white;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px #cbd5e1;
+}
+
+.legend-dot.measured-dot {
+    background: #dc2626;
+}
+
+.legend-dot.router-dot {
+    background: #7c3aed;
+}
+
+.legend-dot.relocation-dot {
+    background: #0284c7;
+}
+
+.legend-dot.access-point-dot {
+    background: #ea580c;
+    border-radius: 3px;
+}
+
+.recommendation-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 17px;
+}
+
+.recommendation-metric {
+    padding: 15px;
+    border-radius: 8px;
+    background: #f8fafc;
+}
+
+.recommendation-metric span,
+.recommendation-metric strong {
+    display: block;
+}
+
+.recommendation-metric span {
+    color: #64748b;
+    font-size: 11px;
+    margin-bottom: 8px;
+}
+
+.recommendation-metric strong {
+    color: #0f172a;
+    font-size: 17px;
+}
+
+.model-disclaimer {
+    margin-top: 16px;
+    padding: 14px;
+    border-left: 3px solid #f59e0b;
+    background: #fffbeb;
+    color: #713f12;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.ranked-recommendations {
+    display: grid;
+    gap: 10px;
+}
+
+.ranked-recommendation {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 13px 15px;
+    border: 0;
+    text-align: left;
+    background: #f8fafc;
+    border-radius: 8px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.ranked-recommendation strong {
+    color: #0284c7;
+}
+
+.ranked-recommendation:hover {
+    background: #eff6ff;
+}
+
+@media (max-width: 700px) {
+    .recommendation-modes,
+    .recommendation-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .ranked-recommendation {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+/* ====================================== */
+/* PHASE 5 - WIFI COVERAGE HEATMAP       */
+/* ====================================== */
+
+#heatmapWrapper {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+}
+
+#heatmapFloorplan {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+#heatmapCanvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.heatmap-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-top: 15px;
+    font-size: 13px;
+}
+
+/* Dashboard activity */
+.activity-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.activity-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 12px 0;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.activity-item:last-child {
+    border-bottom: 0;
+}
+
+.activity-item p {
+    margin-top: 4px;
+    color: #64748b;
+    font-size: 12px;
+}
+
+.activity-item span {
+    color: #94a3b8;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+/* Diagnostics */
+.diagnostic-controls {
+    display: grid;
+    grid-template-columns: minmax(240px, 1fr) auto;
+    gap: 12px 16px;
+    align-items: end;
+}
+
+.diagnostic-controls label {
+    grid-column: 1 / -1;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.form-control {
+    width: 100%;
+    min-height: 42px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: white;
+    padding: 10px 12px;
+}
+
+.diagnostic-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+}
+
+.diagnostic-result {
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    padding: 16px;
+}
+
+.diagnostic-result span {
+    display: block;
+    color: #64748b;
+    font-size: 12px;
+}
+
+.diagnostic-result strong {
+    display: block;
+    margin: 8px 0;
+    font-size: 18px;
+}
+
+.diagnostic-result p {
+    color: #64748b;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.diagnostic-success {
+    border-top: 4px solid #16a34a;
+}
+
+.diagnostic-failed {
+    border-top: 4px solid #dc2626;
+}
+
+/* History and reports */
+.history-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.history-tab {
+    border: 1px solid #cbd5e1;
+    background: white;
+    border-radius: 8px;
+    padding: 9px 14px;
+    cursor: pointer;
+}
+
+.history-tab.active {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: white;
+}
+
+.report-summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+
+.report-metric {
+    padding: 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+}
+
+.report-metric span {
+    display: block;
+    color: #64748b;
+    font-size: 12px;
+}
+
+.report-metric strong {
+    display: block;
+    margin-top: 8px;
+    font-size: 22px;
+}
+
+/* Root-cause analysis */
+.diagnosis-status {
+    text-align: center;
+    padding: 20px;
+}
+
+.diagnosis-status i {
+    font-size: 35px;
+    margin-bottom: 12px;
+}
+
+.diagnosis-status h3 {
+    margin-bottom: 8px;
+}
+
+.diagnosis-status p {
+    color: #64748b;
+}
+
+.diagnosis-metrics {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    margin-top: 16px;
+    font-size: 12px;
+}
+
+.diagnosis-healthy i {
+    color: #16a34a;
+}
+
+.diagnosis-moderate i,
+.diagnosis-unknown i {
+    color: #d97706;
+}
+
+.diagnosis-high i {
+    color: #dc2626;
+}
+
+@media (max-width: 900px) {
+    .diagnostic-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .report-summary {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 600px) {
+    .diagnostic-controls,
+    .diagnostic-grid,
+    .report-summary {
+        grid-template-columns: 1fr;
+    }
+}
+

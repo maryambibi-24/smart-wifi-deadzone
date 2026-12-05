@@ -8,7 +8,7 @@
 
 <div class="page-intro">
     <h1>Network Performance History</h1>
-    <p>Review previous Wi-Fi measurements and diagnostic activities.</p>
+    <p>Review previous Wi-Fi measurements and network diagnostics.</p>
 </div>
 
 <div class="panel">
@@ -17,11 +17,83 @@
         <i class="fa-solid fa-clock-rotate-left"></i>
     </div>
 
-    <div class="empty-state">
-        <i class="fa-solid fa-database"></i>
-        <h3>No Historical Records</h3>
-        <p>Saved measurements and network tests will appear here.</p>
+    <div class="history-tabs">
+        <button class="history-tab active" type="button" data-history-tab="readings">Wi-Fi Readings</button>
+        <button class="history-tab" type="button" data-history-tab="diagnostics">Diagnostics</button>
     </div>
+    <div id="historyReadings" class="table-responsive"></div>
+    <div id="historyDiagnostics" class="table-responsive" hidden></div>
 </div>
+
+<script>
+async function loadHistory() {
+    try {
+        const response = await fetch("/api/history");
+        const data = await response.json();
+        if (!data.success) return;
+        renderReadings(data.readings);
+        renderDiagnostics(data.diagnostics);
+    } catch (error) {
+        console.error("History loading failed:", error);
+    }
+}
+
+function tableHtml(headers, rows) {
+    let html = '<table class="mapping-table"><thead><tr>';
+    headers.forEach(header => html += '<th>' + header + '</th>');
+    html += '</tr></thead><tbody>';
+    if (rows.length === 0) {
+        html += '<tr><td colspan="' + headers.length + '">No historical records available.</td></tr>';
+    } else {
+        rows.forEach(row => {
+            html += '<tr>';
+            row.forEach(value => html += '<td>' + escapeHistory(value) + '</td>');
+            html += '</tr>';
+        });
+    }
+    return html + '</tbody></table>';
+}
+
+function renderReadings(readings) {
+    const rows = readings.map(row => [
+        row.location_name,
+        row.signal_strength === null ? "No reading" : row.signal_strength + "%",
+        row.created_at,
+    ]);
+    document.getElementById("historyReadings").innerHTML =
+        tableHtml(["Location", "Signal Strength", "Recorded"], rows);
+}
+
+function renderDiagnostics(diagnostics) {
+    const rows = diagnostics.map(row => [
+        row.test_type,
+        row.test_status,
+        row.test_value,
+        row.test_details,
+        row.created_at,
+    ]);
+    document.getElementById("historyDiagnostics").innerHTML =
+        tableHtml(["Test", "Status", "Result", "Details", "Recorded"], rows);
+}
+
+function escapeHistory(value) {
+    const element = document.createElement("div");
+    element.textContent = value == null ? "--" : value;
+    return element.innerHTML;
+}
+
+document.querySelectorAll("[data-history-tab]").forEach(button => {
+    button.addEventListener("click", () => {
+        document.querySelectorAll("[data-history-tab]").forEach(tab => tab.classList.remove("active"));
+        button.classList.add("active");
+        document.getElementById("historyReadings").hidden =
+            button.dataset.historyTab !== "readings";
+        document.getElementById("historyDiagnostics").hidden =
+            button.dataset.historyTab !== "diagnostics";
+    });
+});
+
+document.addEventListener("DOMContentLoaded", loadHistory);
+</script>
 
 {% endblock %}

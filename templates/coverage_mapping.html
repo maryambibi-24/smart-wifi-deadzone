@@ -2,39 +2,341 @@
 {% extends "base.html" %}
 
 {% block title %}Coverage Mapping | WiFiSense{% endblock %}
+
 {% block page_heading %}Coverage Mapping{% endblock %}
 
 {% block content %}
 
 <div class="page-intro">
-    <h1>Wi-Fi Coverage Mapping</h1>
-    <p>Visualize wireless signal distribution across your building.</p>
+    <div>
+        <h1>Wi-Fi Coverage Mapping</h1>
+        <p>Upload your floor plan and collect Wi-Fi readings at different locations.</p>
+    </div>
 </div>
 
+
+<!-- ================================== -->
+<!-- 1. FLOOR PLAN UPLOAD SECTION       -->
+<!-- ================================== -->
+
 <div class="panel">
+
     <div class="panel-header">
         <h3>Floor Plan Management</h3>
         <i class="fa-solid fa-map"></i>
     </div>
 
     <div class="upload-area">
+
         <i class="fa-solid fa-cloud-arrow-up"></i>
-        <h3>Upload Your Floor Plan</h3>
-        <p>Floor plan upload and location marking will be implemented in Phase 4.</p>
-        <p class="small-label">Supported formats: PNG, JPG, JPEG</p>
+
+        <h3>Upload Floor Plan</h3>
+
+        <p>Select an image of your building floor plan.</p>
+
+        <input
+            type="file"
+            id="floorplanInput"
+            accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+        >
+
+        <button
+            class="scan-button"
+            id="uploadBtn"
+            onclick="uploadFloorplan()"
+        >
+            Upload Floor Plan
+        </button>
+
+        <p class="small-label">
+            PNG, JPG or JPEG | Maximum 10 MB
+        </p>
+
     </div>
+
+    <div id="uploadMessage" class="scan-message">
+        No new upload performed.
+    </div>
+
 </div>
+
+
+<!-- ================================== -->
+<!-- 2. INTERACTIVE FLOOR PLAN          -->
+<!-- ================================== -->
 
 <div class="panel">
+
     <div class="panel-header">
-        <h3>Coverage Heat Map</h3>
+
+        <div>
+            <h3>Interactive Floor Plan</h3>
+
+            <p class="small-label">
+                Click anywhere on the floor plan to select a measurement location.
+            </p>
+        </div>
+
+        <span class="connection-badge" id="mapStatus">
+            No Floor Plan
+        </span>
+
     </div>
 
-    <div class="empty-state">
+
+    <!-- Display when no floor plan is uploaded -->
+
+    <div id="emptyMap" class="empty-state">
+
         <i class="fa-solid fa-map-location-dot"></i>
-        <h3>No Heat Map Available</h3>
-        <p>Collect Wi-Fi signal measurements to generate your coverage map.</p>
+
+        <h3>No Floor Plan Available</h3>
+
+        <p>
+            Upload your floor plan to start mapping Wi-Fi coverage.
+        </p>
+
     </div>
+
+
+    <!-- Interactive floor plan -->
+
+    <div
+        id="floorplanWrapper"
+        class="floorplan-wrapper"
+        hidden
+    >
+
+        <img
+            id="floorplanImage"
+            alt="Uploaded building floor plan"
+        >
+
+        <div
+            id="markersLayer"
+            class="markers-layer"
+        ></div>
+
+    </div>
+
+
+    <div class="map-instructions">
+
+        <i class="fa-solid fa-circle-info"></i>
+
+        Select a point on the image to add a location and scan its Wi-Fi signal.
+
+    </div>
+
 </div>
+
+
+<!-- ================================== -->
+<!-- 3. ADD MEASUREMENT LOCATION        -->
+<!-- ================================== -->
+
+<div class="panel" id="locationPanel" hidden>
+
+    <div class="panel-header">
+
+        <h3>Add Measurement Location</h3>
+
+        <i class="fa-solid fa-location-dot"></i>
+
+    </div>
+
+
+    <div class="location-form">
+
+        <label for="locationName">
+            Location Name
+        </label>
+
+        <input
+            type="text"
+            id="locationName"
+            maxlength="100"
+            placeholder="Example: Computer Lab"
+        >
+
+
+        <div class="coordinate-info">
+
+            <div>
+                <span>X Coordinate</span>
+                <strong id="selectedX">0%</strong>
+            </div>
+
+            <div>
+                <span>Y Coordinate</span>
+                <strong id="selectedY">0%</strong>
+            </div>
+
+        </div>
+
+
+        <button
+            class="scan-button"
+            id="savePointBtn"
+            onclick="saveLocation()"
+        >
+
+            <i class="fa-solid fa-wifi"></i>
+
+            Scan & Save Location
+
+        </button>
+
+
+        <button
+            class="cancel-button"
+            onclick="cancelLocation()"
+        >
+            Cancel
+        </button>
+
+    </div>
+
+
+    <div id="pointMessage" class="scan-message"></div>
+
+</div>
+
+
+<!-- ================================== -->
+<!-- 4. SAVED MEASUREMENT LOCATIONS     -->
+<!-- ================================== -->
+
+<div class="panel">
+
+    <div class="panel-header">
+
+        <h3>Saved Measurement Locations</h3>
+
+        <i class="fa-solid fa-list"></i>
+
+    </div>
+
+
+    <div class="table-responsive">
+
+        <table class="mapping-table">
+
+            <thead>
+
+                <tr>
+                    <th>Location</th>
+                    <th>Signal Strength</th>
+                    <th>X</th>
+                    <th>Y</th>
+                    <th>Status</th>
+                </tr>
+
+            </thead>
+
+
+            <tbody id="locationsTable">
+
+                <tr>
+                    <td colspan="5">
+                        No locations saved yet.
+                    </td>
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+
+<!-- ================================== -->
+<!-- 5. WIFI COVERAGE HEATMAP           -->
+<!-- ================================== -->
+
+<div class="panel">
+
+    <div class="panel-header">
+
+        <div>
+
+            <h3>Wi-Fi Coverage Heatmap</h3>
+
+            <p class="small-label">
+                Estimated signal coverage based on saved measurements.
+            </p>
+
+        </div>
+
+        <i class="fa-solid fa-fire"></i>
+
+    </div>
+
+
+    <button
+        class="scan-button"
+        id="generateHeatmapBtn"
+        onclick="generateHeatmap()"
+    >
+
+        <i class="fa-solid fa-chart-area"></i>
+
+        Generate Heatmap
+
+    </button>
+
+
+    <div
+        id="heatmapMessage"
+        class="scan-message"
+    >
+        Save measurements at different locations to generate a heatmap.
+    </div>
+
+
+    <!-- Heatmap floor plan and canvas -->
+
+    <div
+        id="heatmapWrapper"
+        class="floorplan-wrapper"
+        hidden
+    >
+
+        <img
+            id="heatmapFloorplan"
+            alt="Floor plan with estimated Wi-Fi coverage"
+        >
+
+        <canvas id="heatmapCanvas"></canvas>
+
+    </div>
+
+
+    <!-- Heatmap color legend -->
+
+    <div class="heatmap-legend">
+
+        <span>🟢 Excellent (80–100%)</span>
+
+        <span>🟩 Good (60–79%)</span>
+
+        <span>🟡 Moderate (40–59%)</span>
+
+        <span>🟠 Weak (20–39%)</span>
+
+        <span>🔴 Very Weak (0–19%)</span>
+
+    </div>
+
+</div>
+
+
+<!-- ================================== -->
+<!-- 6. JAVASCRIPT FILE                 -->
+<!-- ================================== -->
+
+<script src="{{ url_for('static', filename='js/floorplan.js') }}"></script>
 
 {% endblock %}

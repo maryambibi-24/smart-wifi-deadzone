@@ -32,3 +32,111 @@ def initialize_database():
     connection.close()
 
     print("Database initialized successfully!")
+
+def initialize_mapping_tables():
+
+    connection = get_db_connection()
+
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS floor_plans (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL,
+            filename TEXT NOT NULL,
+            original_filename TEXT,
+            uploaded_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (project_id) REFERENCES projects(id)
+        )
+    """)
+
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS map_points (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL,
+            floor_plan_id INTEGER NOT NULL,
+            location_name TEXT NOT NULL,
+            x_percent REAL NOT NULL,
+            y_percent REAL NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (project_id) REFERENCES projects(id),
+            FOREIGN KEY (floor_plan_id) REFERENCES floor_plans(id)
+        )
+    """)
+
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS router_positions (
+            floor_plan_id INTEGER PRIMARY KEY,
+            project_id INTEGER NOT NULL,
+            x_percent REAL NOT NULL CHECK (x_percent >= 0 AND x_percent <= 100),
+            y_percent REAL NOT NULL CHECK (y_percent >= 0 AND y_percent <= 100),
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (project_id) REFERENCES projects(id),
+            FOREIGN KEY (floor_plan_id) REFERENCES floor_plans(id)
+        )
+    """)
+
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS router_recommendations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL,
+            floor_plan_id INTEGER NOT NULL,
+            recommendation_type TEXT NOT NULL
+                CHECK (recommendation_type IN ('relocation', 'access_point')),
+            recommended_x_percent REAL NOT NULL
+                CHECK (recommended_x_percent >= 0 AND recommended_x_percent <= 100),
+            recommended_y_percent REAL NOT NULL
+                CHECK (recommended_y_percent >= 0 AND recommended_y_percent <= 100),
+            coverage_score REAL NOT NULL
+                CHECK (coverage_score >= 0 AND coverage_score <= 100),
+            details TEXT NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (project_id) REFERENCES projects(id),
+            FOREIGN KEY (floor_plan_id) REFERENCES floor_plans(id)
+        )
+    """)
+
+    # Add map_point_id to existing wifi_readings table
+    columns = connection.execute(
+        "PRAGMA table_info(wifi_readings)"
+    ).fetchall()
+
+    column_names = [column[1] for column in columns]
+
+    if "map_point_id" not in column_names:
+
+        connection.execute("""
+            ALTER TABLE wifi_readings
+            ADD COLUMN map_point_id INTEGER
+        """)
+
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS diagnostic_tests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER,
+            map_point_id INTEGER,
+            test_type TEXT NOT NULL,
+            test_status TEXT,
+            test_value TEXT,
+            test_details TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (project_id) REFERENCES projects(id)
+        )
+    """)
+
+    diagnostic_columns = {
+        column[1]
+        for column in connection.execute(
+            "PRAGMA table_info(diagnostic_tests)"
+        ).fetchall()
+    }
+    for column_name, column_type in (
+        ("map_point_id", "INTEGER"),
+        ("test_status", "TEXT"),
+        ("test_value", "TEXT"),
+        ("test_details", "TEXT"),
+    ):
+        if column_name not in diagnostic_columns:
+            connection.execute(
+                f"ALTER TABLE diagnostic_tests ADD COLUMN {column_name} {column_type}"
+            )
+    connection.commit()
+    connection.close()

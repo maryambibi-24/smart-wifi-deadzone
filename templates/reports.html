@@ -2,13 +2,13 @@
 {% extends "base.html" %}
 
 {% block title %}Reports | WiFiSense{% endblock %}
-{% block page_heading %}Diagnostic Reports{% endblock %}
+{% block page_heading %}Network Reports{% endblock %}
 
 {% block content %}
 
 <div class="page-intro">
     <h1>Network Reports</h1>
-    <p>View and generate reports about your Wi-Fi network performance.</p>
+    <p>View a summary of your Wi-Fi measurements and diagnostic checks.</p>
 </div>
 
 <div class="panel">
@@ -17,11 +17,30 @@
         <i class="fa-solid fa-file-lines"></i>
     </div>
 
-    <div class="empty-state">
-        <i class="fa-solid fa-file-circle-xmark"></i>
-        <h3>No Reports Generated</h3>
-        <p>Your coverage and diagnostic reports will appear here.</p>
+    <div id="reportSummary" class="report-summary">
+        <p>Loading report summary...</p>
     </div>
 </div>
+
+<script>
+async function loadReportSummary() {
+    try {
+        const response = await fetch("/api/reports/summary");
+        const data = await response.json();
+        if (!data.success) return;
+        document.getElementById("reportSummary").innerHTML =
+            '<div class="report-metric"><span>Total Measurements</span><strong>' + data.measurement_count + '</strong></div>' +
+            '<div class="report-metric"><span>Average Signal</span><strong>' + (data.average_signal == null ? "--" : data.average_signal + "%") + '</strong></div>' +
+            '<div class="report-metric"><span>Weak Measurements</span><strong>' + data.weak_count + '</strong></div>' +
+            '<div class="report-metric"><span>Diagnostic Runs</span><strong>' + data.diagnostic_count + '</strong></div>' +
+            '<div class="report-metric"><span>Minimum Signal</span><strong>' + (data.minimum_signal == null ? "--" : data.minimum_signal + "%") + '</strong></div>' +
+            '<div class="report-metric"><span>Maximum Signal</span><strong>' + (data.maximum_signal == null ? "--" : data.maximum_signal + "%") + '</strong></div>';
+    } catch (error) {
+        document.getElementById("reportSummary").innerHTML =
+            "<p>Unable to load report data.</p>";
+    }
+}
+document.addEventListener("DOMContentLoaded", loadReportSummary);
+</script>
 
 {% endblock %}

@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block title %}Router Placement | WiFiSense{% endblock %}
+{% block page_heading %}Smart Router Placement{% endblock %}
+
+{% block content %}
+<div class="page-intro">
+    <div>
+        <h1>Smart Router Placement</h1>
+        <p>Compare a router relocation with adding an access point using your mapped Wi-Fi readings.</p>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-header">
+        <div>
+            <h3>Recommendation Mode</h3>
+            <p class="small-label">Select one placement scenario to estimate.</p>
+        </div>
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+    </div>
+    <div class="recommendation-modes">
+        <label class="recommendation-mode">
+            <input type="radio" name="recommendationMode" value="relocation" checked>
+            <span>
+                <strong>Relocate Existing Router</strong>
+                <small>Estimate coverage after moving your existing router.</small>
+            </span>
+        </label>
+        <label class="recommendation-mode">
+            <input type="radio" name="recommendationMode" value="access_point">
+            <span>
+                <strong>Install Additional Access Point</strong>
+                <small>Estimate combined coverage while keeping the router in place.</small>
+            </span>
+        </label>
+    </div>
+    <div class="router-location-actions">
+        <button class="cancel-button" id="pickRouterBtn" type="button">
+            <i class="fa-solid fa-location-crosshairs"></i>
+            Mark Current Router on Floor Plan
+        </button>
+        <button class="scan-button" id="saveRouterBtn" type="button" hidden>
+            Save Current Router Position
+        </button>
+        <span id="routerPositionStatus" class="small-label">Current router position is not marked.</span>
+    </div>
+    <div id="routerMessage" class="scan-message" role="status">
+        Mark where the existing router is located, then request recommendations. At least two measured locations are required.
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-header">
+        <div>
+            <h3>Floor Plan &amp; Coverage Points</h3>
+            <p class="small-label">Existing dots are real measurements; placement markers are model estimates.</p>
+        </div>
+        <span class="connection-badge" id="recommendationMapStatus">Loading floor plan</span>
+    </div>
+    <div id="recommendationEmptyMap" class="empty-state" hidden>
+        <i class="fa-solid fa-map-location-dot"></i>
+        <h3>No Floor Plan Available</h3>
+        <p>Upload a floor plan from Coverage Mapping before requesting a placement recommendation.</p>
+    </div>
+    <div id="recommendationMapWrapper" class="floorplan-wrapper recommendation-map-wrapper" hidden>
+        <img id="recommendationFloorplan" alt="Uploaded floor plan with Wi-Fi survey and placement markers">
+        <div id="recommendationMarkers" class="markers-layer"></div>
+    </div>
+    <div class="recommendation-legend">
+        <span><i class="legend-dot measured-dot"></i> Wi-Fi measurement</span>
+        <span><i class="legend-dot router-dot"></i> Existing router</span>
+        <span><i class="legend-dot relocation-dot"></i> Relocation recommendation</span>
+        <span><i class="legend-dot access-point-dot"></i> Additional access point</span>
+    </div>
+    <div class="router-location-actions">
+        <button class="scan-button" id="recommendBtn" type="button">
+            <i class="fa-solid fa-magnifying-glass-location"></i>
+            Get Recommendation
+        </button>
+    </div>
+</div>
+
+<div id="recommendationResults" hidden>
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Recommended Position</h3>
+                <p class="small-label" id="recommendationReason"></p>
+            </div>
+            <i class="fa-solid fa-bullseye"></i>
+        </div>
+        <div class="recommendation-summary">
+            <div class="recommendation-metric">
+                <span>Position on floor plan</span>
+                <strong id="recommendedCoordinates">--</strong>
+            </div>
+            <div class="recommendation-metric">
+                <span>Weighted coverage score</span>
+                <strong id="recommendedScore">--</strong>
+            </div>
+            <div class="recommendation-metric">
+                <span>Current measured coverage</span>
+                <strong id="currentScore">--</strong>
+            </div>
+            <div class="recommendation-metric">
+                <span>Estimated change</span>
+                <strong id="coverageChange">--</strong>
+            </div>
+        </div>
+        <p class="small-label" id="benefitAreas"></p>
+        <button class="cancel-button" id="saveRecommendationBtn" type="button">
+            <i class="fa-regular fa-bookmark"></i>
+            Save Recommendation to History
+        </button>
+        <span id="saveRecommendationMessage" class="small-label"></span>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Room-by-Room Comparison</h3>
+                <p class="small-label">Measured values are shown separately from predicted values.</p>
+            </div>
+            <i class="fa-solid fa-chart-column"></i>
+        </div>
+        <div class="table-responsive">
+            <table class="mapping-table">
+                <thead>
+                    <tr>
+                        <th>Mapped Area</th>
+                        <th>Measured Now</th>
+                        <th>Estimated After Placement</th>
+                        <th>Category</th>
+                    </tr>
+                </thead>
+                <tbody id="roomComparison"></tbody>
+            </table>
+        </div>
+        <p class="model-disclaimer" id="modelDisclaimer"></p>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <h3>Other Top Positions</h3>
+            <i class="fa-solid fa-ranking-star"></i>
+        </div>
+        <div id="rankedRecommendations" class="ranked-recommendations"></div>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-header">
+        <h3>Saved Recommendation History</h3>
+        <i class="fa-solid fa-clock-rotate-left"></i>
+    </div>
+    <div class="table-responsive">
+        <table class="mapping-table">
+            <thead>
+                <tr>
+                    <th>Type</th>
+                    <th>Position</th>
+                    <th>Coverage Score</th>
+                    <th>Saved</th>
+                </tr>
+            </thead>
+            <tbody id="recommendationHistory">
+                <tr><td colspan="4">Loading saved recommendations...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/router_recommendation.js') }}"></script>
+{% endblock %}

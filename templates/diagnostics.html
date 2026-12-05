@@ -1,76 +1,155 @@
-
 {% extends "base.html" %}
 
 {% block title %}Network Diagnostics | WiFiSense{% endblock %}
 {% block page_heading %}Network Diagnostics{% endblock %}
 
 {% block content %}
-
 <div class="page-intro">
-    <h1>Network Diagnostic Center</h1>
-    <p>Examine network connectivity and investigate performance issues.</p>
-</div>
-
-<div class="stats-grid">
-
-    <div class="stat-card">
-        <div class="stat-icon blue"><i class="fa-solid fa-server"></i></div>
-        <p>Gateway Test</p>
-        <h2>Not Tested</h2>
+    <div>
+        <h1>Network Diagnostic Center</h1>
+        <p>Test internet connectivity, latency, packet loss, and DNS resolution.</p>
     </div>
-
-    <div class="stat-card">
-        <div class="stat-icon green"><i class="fa-solid fa-stopwatch"></i></div>
-        <p>Ping / Latency</p>
-        <h2>-- ms</h2>
-    </div>
-
-    <div class="stat-card">
-        <div class="stat-icon orange"><i class="fa-solid fa-chart-line"></i></div>
-        <p>Packet Loss</p>
-        <h2>-- %</h2>
-    </div>
-
-    <div class="stat-card">
-        <div class="stat-icon purple"><i class="fa-solid fa-globe"></i></div>
-        <p>DNS Resolution</p>
-        <h2>Not Tested</h2>
-    </div>
-
 </div>
 
 <div class="panel">
-    <h3>Available Diagnostic Tests</h3>
-
-    <div class="diagnostic-list">
-        <div class="diagnostic-item">
-            <i class="fa-solid fa-network-wired"></i>
-            <div>
-                <h4>Gateway Reachability</h4>
-                <p>Check communication with your local router.</p>
-            </div>
-        </div>
-
-        <div class="diagnostic-item">
-            <i class="fa-solid fa-stopwatch"></i>
-            <div>
-                <h4>Latency and Packet Loss</h4>
-                <p>Measure response time and lost packets.</p>
-            </div>
-        </div>
-
-        <div class="diagnostic-item">
-            <i class="fa-solid fa-globe"></i>
-            <div>
-                <h4>Internet and DNS Connectivity</h4>
-                <p>Check external connectivity and domain resolution.</p>
-            </div>
-        </div>
+    <div class="panel-header">
+        <h3>Run Diagnostics</h3>
+        <i class="fa-solid fa-stethoscope"></i>
     </div>
 
-    <div class="notice">
-        Diagnostic execution will be implemented in Phase 6.
+    <div class="diagnostic-controls">
+        <label for="diagnosticLocation">Floor-plan location (optional)</label>
+        <select id="diagnosticLocation" class="form-control">
+            <option value="">General network check</option>
+        </select>
+        <button id="runDiagnosticsBtn" class="scan-button" type="button">
+            <i class="fa-solid fa-play"></i>
+            Run Diagnostics
+        </button>
+    </div>
+    <p id="diagnosticMessage" class="scan-message"></p>
+</div>
+
+<div class="panel">
+    <div class="panel-header">
+        <h3>Latest Results</h3>
+        <i class="fa-solid fa-chart-simple"></i>
+    </div>
+    <div id="diagnosticResults" class="diagnostic-grid">
+        <p class="small-label">No diagnostics have been run yet.</p>
     </div>
 </div>
 
+<div class="panel">
+    <div class="panel-header">
+        <h3>Diagnostic History</h3>
+        <i class="fa-solid fa-clock-rotate-left"></i>
+    </div>
+    <div class="table-responsive">
+        <table class="mapping-table">
+            <thead>
+                <tr>
+                    <th>Test</th>
+                    <th>Status</th>
+                    <th>Result</th>
+                    <th>Details</th>
+                    <th>Location</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+            <tbody id="diagnosticHistory">
+                <tr><td colspan="6">No diagnostic history available.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+async function loadDiagnosticLocations() {
+    const response = await fetch("/api/diagnostics/locations");
+    const data = await response.json();
+    if (!data.success) return;
+    const select = document.getElementById("diagnosticLocation");
+    data.locations.forEach(location => {
+        const option = document.createElement("option");
+        option.value = location.id;
+        option.textContent = location.location_name;
+        select.appendChild(option);
+    });
+}
+
+async function runDiagnostics() {
+    const button = document.getElementById("runDiagnosticsBtn");
+    const message = document.getElementById("diagnosticMessage");
+    const location = document.getElementById("diagnosticLocation").value;
+    button.disabled = true;
+    button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Testing...';
+    message.textContent = "Running network checks...";
+    try {
+        const response = await fetch("/api/diagnostics/run", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({map_point_id: location || null})
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || "Diagnostics failed.");
+        renderDiagnosticResults(data.results);
+        message.textContent = "Diagnostics completed and saved.";
+        await loadDiagnosticHistory();
+    } catch (error) {
+        message.textContent = error.message;
+    } finally {
+        button.disabled = false;
+        button.innerHTML = '<i class="fa-solid fa-play"></i> Run Diagnostics';
+    }
+}
+
+function renderDiagnosticResults(results) {
+    const container = document.getElementById("diagnosticResults");
+    container.innerHTML = "";
+    results.forEach(result => {
+        const card = document.createElement("div");
+        card.className = "diagnostic-result " +
+            (result.status === "Success" ? "diagnostic-success" : "diagnostic-failed");
+        card.innerHTML =
+            "<span>" + escapeDiagnosticText(result.test) + "</span>" +
+            "<strong>" + escapeDiagnosticText(result.value) + "</strong>" +
+            "<p>" + escapeDiagnosticText(result.details) + "</p>";
+        container.appendChild(card);
+    });
+}
+
+async function loadDiagnosticHistory() {
+    const response = await fetch("/api/diagnostics/history");
+    const data = await response.json();
+    const body = document.getElementById("diagnosticHistory");
+    body.innerHTML = "";
+    if (!data.success || data.history.length === 0) {
+        body.innerHTML = '<tr><td colspan="6">No diagnostic history available.</td></tr>';
+        return;
+    }
+    data.history.forEach(row => {
+        const tr = document.createElement("tr");
+        [row.test_type, row.test_status, row.test_value, row.test_details,
+         row.location_name || "General network", row.created_at].forEach(value => {
+            const td = document.createElement("td");
+            td.textContent = value || "--";
+            tr.appendChild(td);
+        });
+        body.appendChild(tr);
+    });
+}
+
+function escapeDiagnosticText(value) {
+    const element = document.createElement("div");
+    element.textContent = value == null ? "" : value;
+    return element.innerHTML;
+}
+
+document.getElementById("runDiagnosticsBtn").addEventListener("click", runDiagnostics);
+document.addEventListener("DOMContentLoaded", () => {
+    loadDiagnosticLocations();
+    loadDiagnosticHistory();
+});
+</script>
 {% endblock %}
