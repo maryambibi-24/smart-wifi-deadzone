@@ -13,12 +13,31 @@
         <p>Monitor your Wi-Fi coverage and investigate network problems.</p>
     </div>
 
-    <div class="date-label">
-        <i class="fa-regular fa-calendar"></i>
-        Network Overview
+    <div class="floor-selector">
+        <label for="dashboardFloorSelect">Building floor</label>
+        <select id="dashboardFloorSelect" class="form-control">
+            <option value="">Loading floors...</option>
+        </select>
     </div>
 </div>
 
+<div class="panel">
+    <div class="panel-header">
+        <h3 id="dashboardFloorTitle">Floor Coverage</h3>
+        <a href="{{ url_for('coverage_mapping') }}">Manage floors</a>
+    </div>
+    <div class="empty-state" id="dashboardPlanEmpty">
+        <i class="fa-solid fa-map-location-dot"></i>
+        <h3>No Floor Plan Available</h3>
+        <p>Create a floor and upload its floor plan to see coverage measurements here.</p>
+        <a class="scan-button" href="{{ url_for('coverage_mapping') }}">Manage Floors</a>
+    </div>
+    <div id="dashboardPlanWrapper" class="floorplan-wrapper dashboard-floorplan" hidden>
+        <img id="dashboardFloorImage" alt="Selected floor plan">
+        <div id="dashboardFloorMarkers" class="markers-layer"></div>
+    </div>
+    <div id="dashboardFloorReadings" class="table-responsive" hidden></div>
+</div>
 
 <!-- Statistics Cards -->
 <div class="stats-grid">
@@ -147,7 +166,9 @@
 <script>
 async function loadDashboardSummary() {
     try {
-        const response = await fetch("/api/dashboard/summary");
+        const floorId = document.getElementById("dashboardFloorSelect").value;
+        const suffix = floorId ? "?floor_id=" + encodeURIComponent(floorId) : "";
+        const response = await fetch("/api/dashboard/summary" + suffix);
         const data = await response.json();
         if (!data.success) return;
 
@@ -185,13 +206,100 @@ async function loadDashboardSummary() {
     }
 }
 
+async function loadDashboardFloor(floorId) {
+    const suffix = floorId ? "?floor_id=" + encodeURIComponent(floorId) : "";
+    const [planResponse, floorResponse] = await Promise.all([
+        fetch("/api/floorplan" + suffix),
+        fetch("/api/floors")
+    ]);
+    const plan = await planResponse.json();
+    const floorData = await floorResponse.json();
+    const floor = floorData.floors.find(item => String(item.id) === String(floorId));
+    const title = document.getElementById("dashboardFloorTitle");
+    const empty = document.getElementById("dashboardPlanEmpty");
+    const wrapper = document.getElementById("dashboardPlanWrapper");
+    const readings = document.getElementById("dashboardFloorReadings");
+    title.textContent = floor ? floor.floor_name + " Coverage" : "Floor Coverage";
+    if (!plan.uploaded) {
+        empty.hidden = false;
+        wrapper.hidden = true;
+        readings.hidden = true;
+        return;
+    }
+
+    empty.hidden = true;
+    wrapper.hidden = false;
+    readings.hidden = false;
+    const image = document.getElementById("dashboardFloorImage");
+    image.src = plan.image_url;
+    const layer = document.getElementById("dashboardFloorMarkers");
+    layer.innerHTML = "";
+    const rows = [];
+    (plan.points || []).forEach(point => {
+        const marker = document.createElement("span");
+        const signal = Number(point.signal_strength);
+        marker.className = "map-marker " +
+            (Number.isNaN(signal) ? "unknown" :
+                signal >= 70 ? "strong" : signal >= 40 ? "moderate" : "weak");
+        marker.style.left = point.x_percent + "%";
+        marker.style.top = point.y_percent + "%";
+        marker.textContent = "!";
+        marker.title = point.location_name + " - " +
+            (point.signal_strength == null ? "No reading" : point.signal_strength + "%");
+        layer.appendChild(marker);
+        rows.push([
+            point.location_name,
+            point.signal_strength == null ? "No reading" : point.signal_strength + "%",
+            point.created_at || ""
+        ]);
+    });
+    readings.innerHTML = "<table class=\"mapping-table\"><thead><tr>" +
+        "<th>Location</th><th>Signal Strength</th><th>Recorded</th>" +
+        "</tr></thead><tbody>" +
+        (rows.length ? rows.map(row => "<tr>" + row.map(value =>
+            "<td>" + escapeHtml(value) + "</td>").join("") + "</tr>").join("") :
+            "<tr><td colspan=\"3\">No measurements for this floor yet.</td></tr>") +
+        "</tbody></table>";
+}
+
+async function loadDashboardFloors() {
+    const response = await fetch("/api/floors");
+    const data = await response.json();
+    if (!data.success) throw new Error(data.message || "Unable to load floors.");
+    const select = document.getElementById("dashboardFloorSelect");
+    select.innerHTML = "";
+    if (!data.floors.length) {
+        select.add(new Option("No floors created", ""));
+        await loadDashboardSummary();
+        await loadDashboardFloor("");
+        return;
+    }
+    data.floors.forEach(floor => select.add(new Option(floor.floor_name, floor.id)));
+    const savedId = localStorage.getItem("wifiSenseFloorId");
+    select.value = data.floors.some(floor => String(floor.id) === savedId)
+        ? savedId : String(data.floors[data.floors.length - 1].id);
+    localStorage.setItem("wifiSenseFloorId", select.value);
+    await loadDashboardSelection();
+}
+
+async function loadDashboardSelection() {
+    localStorage.setItem("wifiSenseFloorId", document.getElementById("dashboardFloorSelect").value);
+    await Promise.all([
+        loadDashboardSummary(),
+        loadDashboardFloor(document.getElementById("dashboardFloorSelect").value)
+    ]);
+}
+
 function escapeHtml(value) {
     const element = document.createElement("div");
     element.textContent = value == null ? "" : value;
     return element.innerHTML;
 }
 
-document.addEventListener("DOMContentLoaded", loadDashboardSummary);
+document.getElementById("dashboardFloorSelect").addEventListener(
+    "change", loadDashboardSelection
+);
+document.addEventListener("DOMContentLoaded", loadDashboardFloors);
 </script>
 
 {% endblock %}

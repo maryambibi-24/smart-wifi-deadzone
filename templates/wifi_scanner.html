@@ -166,141 +166,109 @@
 
 </div>
 
+<div class="panel">
+    <div class="panel-header">
+        <div>
+            <h3>Nearby Wi-Fi & Channel Analyzer</h3>
+            <p class="small-label">
+                Scan visible access points, compare channel activity, and review channels to test.
+            </p>
+        </div>
+        <button class="scan-button" id="nearbyScanBtn" type="button"
+                onclick="scanNearbyNetworks()">
+            <i class="fa-solid fa-tower-broadcast"></i>
+            Scan Nearby Networks
+        </button>
+    </div>
+    <p id="interferenceMessage" class="scan-message">
+        Nearby scanning uses the Windows wireless utility and supported adapter capabilities.
+    </p>
 
-<script>
+    <div class="empty-state" id="interferenceEmpty">
+        <i class="fa-solid fa-chart-column"></i>
+        <h3>No Channel Analysis Yet</h3>
+        <p>Scan nearby networks to see channel distribution and recommendations.</p>
+    </div>
 
-async function scanWifi() {
+    <div id="interferenceResults" hidden>
+        <h4 id="interferenceSummary" class="channel-summary"></h4>
+        <p id="currentChannelInfo" class="small-label"></p>
+        <div id="channelRecommendations" class="channel-recommendations"></div>
+        <p id="channelMethodNote" class="small-label channel-method-note"></p>
 
-    const button = document.getElementById("scanBtn");
+        <div class="channel-chart-controls">
+            <label for="channelBandSelect">Chart frequency band</label>
+            <select id="channelBandSelect" class="form-control"></select>
+        </div>
+        <h4>Estimated congestion score by channel (0-100)</h4>
+        <p class="small-label">Green: low | Amber: moderate | Red: high</p>
+        <div class="channel-chart-container">
+            <canvas id="channelChart" aria-label="Wi-Fi channel congestion chart"></canvas>
+        </div>
 
-    const message = document.getElementById("scanMessage");
+        <h4>Channel Distribution</h4>
+        <div class="table-responsive">
+            <table class="mapping-table">
+                <thead>
+                    <tr>
+                        <th>Band</th>
+                        <th>Channel</th>
+                        <th>Networks on channel</th>
+                        <th>Overlapping networks</th>
+                        <th>Congestion indicator</th>
+                    </tr>
+                </thead>
+                <tbody id="channelDistribution"></tbody>
+            </table>
+        </div>
 
-    button.disabled = true;
+        <h4 class="channel-table-heading">Detected Nearby Networks</h4>
+        <div class="table-responsive">
+            <table class="mapping-table">
+                <thead>
+                    <tr>
+                        <th>SSID</th>
+                        <th>BSSID</th>
+                        <th>Signal</th>
+                        <th>Band</th>
+                        <th>Channel</th>
+                        <th>Frequency</th>
+                    </tr>
+                </thead>
+                <tbody id="nearbyNetworks"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
 
-    button.innerHTML =
-        '<i class="fa-solid fa-spinner fa-spin"></i> Scanning...';
+<div class="panel">
+    <div class="panel-header">
+        <h3>Channel Scan History</h3>
+        <button class="cancel-button clear-history-button"
+                id="clearChannelHistoryBtn" type="button"
+                onclick="clearChannelHistory()">
+            <i class="fa-solid fa-trash-can"></i>
+            Clear History
+        </button>
+    </div>
+    <div class="table-responsive">
+        <table class="mapping-table">
+            <thead>
+                <tr>
+                    <th>Scanned</th>
+                    <th>Networks found</th>
+                    <th>Channel recommendations</th>
+                    <th>Result</th>
+                </tr>
+            </thead>
+            <tbody id="channelHistory">
+                <tr><td colspan="4">No channel scans saved yet.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
 
-    message.textContent = "Retrieving Wi-Fi information...";
-
-    try {
-
-        const response = await fetch("/api/wifi/scan");
-
-        const data = await response.json();
-
-        if (!data.success) {
-
-            message.textContent = data.message;
-
-            document.getElementById("connectionStatus").textContent =
-                "Scan Failed";
-
-            return;
-        }
-
-        if (!data.connected) {
-
-            document.getElementById("connectionStatus").textContent =
-                "Disconnected";
-
-            document.getElementById("ssid").textContent =
-                "No Active Connection";
-
-            message.textContent = data.message;
-
-            return;
-        }
-
-
-        // Display connected network
-
-        document.getElementById("ssid").textContent =
-            data.ssid;
-
-        document.getElementById("interfaceName").textContent =
-            data.interface;
-
-        document.getElementById("interface").textContent =
-            data.interface;
-
-        document.getElementById("bssid").textContent =
-            data.bssid;
-
-        // Signal Strength
-
-        document.getElementById("signal").textContent =
-            data.signal;
-
-        const percentage = parseInt(data.signal);
-
-        const signalBar = document.getElementById("signalBar");
-
-        if (!Number.isNaN(percentage)) {
-
-            signalBar.style.width =
-                Math.min(100, Math.max(0, percentage)) + "%";
-
-        } else {
-
-            signalBar.style.width = "0%";
-
-        }
-
-
-        // Channel and frequency
-
-        document.getElementById("channel").textContent =
-            data.channel;
-
-        document.getElementById("frequency").textContent =
-            data.frequency;
-
-        document.getElementById("radioType").textContent =
-            data.radio_type;
-
-
-        // Network rates
-
-        document.getElementById("receiveRate").textContent =
-            data.receive_rate + " Mbps";
-
-        document.getElementById("transmitRate").textContent =
-            data.transmit_rate + " Mbps";
-
-
-        // Connection status
-
-        document.getElementById("connectionStatus").textContent =
-            "Connected";
-
-        document.getElementById("scanMessage").textContent =
-            "Wi-Fi information retrieved successfully.";
-
-        document.getElementById("lastScan").textContent =
-            new Date().toLocaleString();
-
-    }
-
-    catch (error) {
-
-        message.textContent =
-            "Unable to communicate with the Flask server.";
-
-        console.error(error);
-
-    }
-
-    finally {
-
-        button.disabled = false;
-
-        button.innerHTML =
-            '<i class="fa-solid fa-rotate"></i> Scan Wi-Fi';
-
-    }
-
-}
-
-</script>
+<script src="{{ url_for('static', filename='js/wifi_scanner.js') }}"></script>
+<script src="{{ url_for('static', filename='js/channel_analyzer.js') }}"></script>
 
 {% endblock %}

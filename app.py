@@ -20,7 +20,8 @@ from database.db import (
     get_db_connection
 )
 
-from modules.wifi_scanner import scan_wifi
+from modules.wifi_scanner import scan_nearby_networks, scan_wifi
+from modules.channel_analyzer import analyze_channels
 from modules.heatmap_generator import (
     generate_idw_heatmap,
     get_signal_category
@@ -84,6 +85,27 @@ def get_or_create_project():
     return project_id
 
 
+def resolve_floor_id(connection, project_id, requested_id=None):
+    if requested_id in (None, ""):
+        floor = connection.execute(
+            "SELECT id FROM floor_plans WHERE project_id = ? ORDER BY id DESC LIMIT 1",
+            (project_id,),
+        ).fetchone()
+        return floor["id"] if floor else None
+
+    try:
+        floor_id = int(requested_id)
+    except (TypeError, ValueError):
+        raise ValueError("Invalid floor selection.") from None
+    floor = connection.execute(
+        "SELECT id FROM floor_plans WHERE id = ? AND project_id = ?",
+        (floor_id, project_id),
+    ).fetchone()
+    if not floor:
+        raise ValueError("Selected floor was not found in this project.")
+    return floor_id
+
+
 @app.route("/uploads/floorplans/<filename>")
 def uploaded_floorplan(filename):
 
@@ -126,6 +148,13 @@ def upload_floorplan():
     unique_filename = f"{uuid.uuid4().hex}.{extension}"
 
     project_id = get_or_create_project()
+    requested_floor_id = request.form.get("floor_id")
+    floor_name = request.form.get("floor_name", "").strip()
+    if len(floor_name) > 100:
+        return jsonify({
+            "success": False,
+            "message": "Floor name must be 100 characters or fewer."
+        }), 400
 
     save_path = os.path.join(
         app.config["UPLOAD_FOLDER"],
@@ -138,26 +167,65 @@ def upload_floorplan():
 
         file.save(save_path)
 
-        cursor = connection.execute("""
-            INSERT INTO floor_plans
-            (project_id, filename, original_filename)
-            VALUES (?, ?, ?)
-        """, (
-            project_id,
-            unique_filename,
-            original_filename
-        ))
+        if requested_floor_id:
+            floor_id = resolve_floor_id(
+                connection, project_id, requested_floor_id
+            )
+            previous = connection.execute(
+                "SELECT filename FROM floor_plans WHERE id = ?",
+                (floor_id,),
+            ).fetchone()
+            connection.execute("""
+                UPDATE floor_plans
+                SET filename = ?, original_filename = ?,
+                    uploaded_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            """, (unique_filename, original_filename, floor_id))
+            old_filename = previous["filename"]
+        else:
+            if not floor_name:
+                floor_count = connection.execute(
+                    "SELECT COUNT(*) FROM floor_plans WHERE project_id = ?",
+                    (project_id,),
+                ).fetchone()[0]
+                floor_name = f"Floor {floor_count + 1}"
+            cursor = connection.execute("""
+                INSERT INTO floor_plans
+                (project_id, floor_name, filename, original_filename)
+                VALUES (?, ?, ?, ?)
+            """, (
+                project_id,
+                floor_name,
+                unique_filename,
+                original_filename
+            ))
+            floor_id = cursor.lastrowid
+            old_filename = None
 
         connection.commit()
+        if old_filename and old_filename != unique_filename:
+            old_path = os.path.join(app.config["UPLOAD_FOLDER"], old_filename)
+            if os.path.exists(old_path):
+                os.remove(old_path)
 
         return jsonify({
             "success": True,
             "message": "Floor plan uploaded successfully.",
-            "floor_plan_id": cursor.lastrowid,
+            "floor_id": floor_id,
+            "floor_plan_id": floor_id,
+            "floor_name": floor_name or connection.execute(
+                "SELECT floor_name FROM floor_plans WHERE id = ?",
+                (floor_id,),
+            ).fetchone()["floor_name"],
             "filename": original_filename,
             "image_url": f"/uploads/floorplans/{unique_filename}"
         })
 
+    except ValueError as error:
+        connection.rollback()
+        if os.path.exists(save_path):
+            os.remove(save_path)
+        return jsonify({"success": False, "message": str(error)}), 400
     except Exception as error:
 
         connection.rollback()
@@ -179,6 +247,153 @@ initialize_database()
 
 
 initialize_mapping_tables()
+
+
+@app.route("/api/floors", methods=["GET", "POST"])
+def manage_floors():
+    project_id = get_or_create_project()
+    connection = get_db_connection()
+    try:
+        if request.method == "GET":
+            floors = connection.execute("""
+                SELECT fp.id, fp.floor_name, fp.filename, fp.original_filename,
+                    fp.uploaded_at, COUNT(DISTINCT mp.id) AS location_count,
+                    COUNT(DISTINCT wr.id) AS measurement_count
+                FROM floor_plans fp
+                LEFT JOIN map_points mp ON mp.floor_plan_id = fp.id
+                LEFT JOIN wifi_readings wr ON wr.floor_plan_id = fp.id
+                WHERE fp.project_id = ?
+                GROUP BY fp.id
+                ORDER BY fp.id
+            """, (project_id,)).fetchall()
+            return jsonify({
+                "success": True,
+                "floors": [dict(floor) for floor in floors],
+            })
+
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({
+                "success": False,
+                "message": "A JSON object with a floor_name is required.",
+            }), 400
+        floor_name = data.get("floor_name")
+        if isinstance(floor_name, str):
+            floor_name = floor_name.strip()
+        else:
+            floor_name = ""
+        if not floor_name or len(floor_name) > 100:
+            return jsonify({
+                "success": False,
+                "message": "Enter a floor name of 1 to 100 characters.",
+            }), 400
+        duplicate = connection.execute(
+            "SELECT 1 FROM floor_plans WHERE project_id = ? "
+            "AND lower(floor_name) = lower(?)",
+            (project_id, floor_name),
+        ).fetchone()
+        if duplicate:
+            return jsonify({
+                "success": False,
+                "message": "A floor with that name already exists.",
+            }), 409
+        cursor = connection.execute(
+            "INSERT INTO floor_plans (project_id, floor_name, filename) "
+            "VALUES (?, ?, '')",
+            (project_id, floor_name),
+        )
+        connection.commit()
+        return jsonify({
+            "success": True,
+            "floor": {
+                "id": cursor.lastrowid,
+                "floor_name": floor_name,
+                "filename": None,
+            },
+        }), 201
+    finally:
+        connection.close()
+
+
+@app.route("/api/floors/<int:floor_id>", methods=["PATCH", "DELETE"])
+def manage_floor(floor_id):
+    project_id = get_or_create_project()
+    connection = get_db_connection()
+    try:
+        floor = connection.execute(
+            "SELECT id, floor_name, filename FROM floor_plans "
+            "WHERE id = ? AND project_id = ?",
+            (floor_id, project_id),
+        ).fetchone()
+        if not floor:
+            return jsonify({
+                "success": False,
+                "message": "Floor not found in this project.",
+            }), 404
+
+        if request.method == "PATCH":
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                return jsonify({
+                    "success": False,
+                    "message": "A JSON object with a floor_name is required.",
+                }), 400
+            floor_name = data.get("floor_name")
+            if isinstance(floor_name, str):
+                floor_name = floor_name.strip()
+            else:
+                floor_name = ""
+            if not floor_name or len(floor_name) > 100:
+                return jsonify({
+                    "success": False,
+                    "message": "Enter a floor name of 1 to 100 characters.",
+                }), 400
+            duplicate = connection.execute(
+                "SELECT 1 FROM floor_plans WHERE project_id = ? AND id != ? "
+                "AND lower(floor_name) = lower(?)",
+                (project_id, floor_id, floor_name),
+            ).fetchone()
+            if duplicate:
+                return jsonify({
+                    "success": False,
+                    "message": "A floor with that name already exists.",
+                }), 409
+            connection.execute(
+                "UPDATE floor_plans SET floor_name = ? WHERE id = ?",
+                (floor_name, floor_id),
+            )
+            connection.commit()
+            return jsonify({"success": True, "floor_name": floor_name})
+
+        connection.execute(
+            "DELETE FROM wifi_readings WHERE floor_plan_id = ?", (floor_id,)
+        )
+        connection.execute(
+            "DELETE FROM diagnostic_tests WHERE floor_plan_id = ?", (floor_id,)
+        )
+        connection.execute(
+            "DELETE FROM map_points WHERE floor_plan_id = ?", (floor_id,)
+        )
+        connection.execute(
+            "DELETE FROM router_positions WHERE floor_plan_id = ?", (floor_id,)
+        )
+        connection.execute(
+            "DELETE FROM router_recommendations WHERE floor_plan_id = ?",
+            (floor_id,),
+        )
+        connection.execute(
+            "DELETE FROM floor_plans WHERE id = ?", (floor_id,)
+        )
+        connection.commit()
+        image_path = os.path.join(app.config["UPLOAD_FOLDER"], floor["filename"])
+        if os.path.isfile(image_path):
+            os.remove(image_path)
+        return jsonify({"success": True})
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 # Dashboard
 @app.route("/")
@@ -257,31 +472,48 @@ def dashboard_summary():
     project_id = get_or_create_project()
     connection = get_db_connection()
     try:
+        floor_id = resolve_floor_id(
+            connection, project_id, request.args.get("floor_id")
+        )
+        if floor_id is None:
+            return jsonify({
+                "success": True,
+                "signal": None,
+                "location_count": 0,
+                "weak_count": 0,
+                "diagnostic_count": 0,
+                "health": "Not Tested",
+                "activity": [],
+            })
         latest_signal = connection.execute(
             "SELECT signal_strength FROM wifi_readings "
-            "WHERE project_id = ? AND signal_strength IS NOT NULL "
+            "WHERE project_id = ? AND floor_plan_id = ? "
+            "AND signal_strength IS NOT NULL "
             "ORDER BY id DESC LIMIT 1",
-            (project_id,),
+            (project_id, floor_id),
         ).fetchone()
         location_count = connection.execute(
-            "SELECT COUNT(*) FROM map_points WHERE project_id = ?",
-            (project_id,),
+            "SELECT COUNT(*) FROM map_points "
+            "WHERE project_id = ? AND floor_plan_id = ?",
+            (project_id, floor_id),
         ).fetchone()[0]
         weak_count = connection.execute(
             "SELECT COUNT(*) FROM wifi_readings "
-            "WHERE project_id = ? AND signal_strength IS NOT NULL "
+            "WHERE project_id = ? AND floor_plan_id = ? "
+            "AND signal_strength IS NOT NULL "
             "AND signal_strength < 40",
-            (project_id,),
+            (project_id, floor_id),
         ).fetchone()[0]
         diagnostic_count = connection.execute(
-            "SELECT COUNT(*) FROM diagnostic_tests WHERE project_id = ?",
-            (project_id,),
+            "SELECT COUNT(*) FROM diagnostic_tests "
+            "WHERE project_id = ? AND floor_plan_id = ?",
+            (project_id, floor_id),
         ).fetchone()[0]
         latest_activity = connection.execute(
             "SELECT location_name, signal_strength, created_at "
-            "FROM wifi_readings WHERE project_id = ? "
+            "FROM wifi_readings WHERE project_id = ? AND floor_plan_id = ? "
             "ORDER BY id DESC LIMIT 5",
-            (project_id,),
+            (project_id, floor_id),
         ).fetchall()
 
         activity = [
@@ -311,6 +543,8 @@ def dashboard_summary():
             "health": health,
             "activity": activity,
         })
+    except ValueError as error:
+        return jsonify({"success": False, "message": str(error)}), 400
     finally:
         connection.close()
 
@@ -322,18 +556,34 @@ def run_diagnostics():
     project_id = get_or_create_project()
     connection = get_db_connection()
     try:
+        floor_id = None
         if map_point_id:
             try:
                 map_point_id = int(map_point_id)
             except (TypeError, ValueError):
                 return jsonify({"success": False, "message": "Invalid location."}), 400
             location = connection.execute(
-                "SELECT id, location_name FROM map_points "
+                "SELECT id, location_name, floor_plan_id FROM map_points "
                 "WHERE id = ? AND project_id = ?",
                 (map_point_id, project_id),
             ).fetchone()
             if not location:
                 return jsonify({"success": False, "message": "Location not found."}), 404
+            floor_id = location["floor_plan_id"]
+
+        requested_floor = data.get("floor_id")
+        if requested_floor not in (None, ""):
+            floor_id = resolve_floor_id(
+                connection, project_id, requested_floor
+            )
+        elif floor_id is None:
+            floor_id = resolve_floor_id(connection, project_id)
+
+        if map_point_id and location["floor_plan_id"] != floor_id:
+            return jsonify({
+                "success": False,
+                "message": "Selected location does not belong to this floor.",
+            }), 400
 
         results = [
             check_internet(),
@@ -344,10 +594,12 @@ def run_diagnostics():
         for result in results:
             connection.execute(
                 "INSERT INTO diagnostic_tests "
-                "(project_id, map_point_id, test_type, test_status, test_value, test_details) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
+                "(project_id, floor_plan_id, map_point_id, test_type, "
+                "test_status, test_value, test_details) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
                     project_id,
+                    floor_id,
                     map_point_id or None,
                     result["test"],
                     result["status"],
@@ -357,6 +609,9 @@ def run_diagnostics():
             )
         connection.commit()
         return jsonify({"success": True, "results": results})
+    except ValueError as error:
+        connection.rollback()
+        return jsonify({"success": False, "message": str(error)}), 400
     except Exception as error:
         connection.rollback()
         return jsonify({"success": False, "message": str(error)}), 500
@@ -369,18 +624,26 @@ def diagnostic_history():
     project_id = get_or_create_project()
     connection = get_db_connection()
     try:
+        floor_id = resolve_floor_id(
+            connection, project_id, request.args.get("floor_id")
+        )
+        if floor_id is None:
+            return jsonify({"success": True, "history": []})
         rows = connection.execute(
             "SELECT dt.id, dt.test_type, dt.test_status, dt.test_value, "
             "dt.test_details, dt.created_at, mp.location_name "
             "FROM diagnostic_tests dt "
             "LEFT JOIN map_points mp ON mp.id = dt.map_point_id "
-            "WHERE dt.project_id = ? ORDER BY dt.id DESC LIMIT 100",
-            (project_id,),
+            "WHERE dt.project_id = ? AND dt.floor_plan_id = ? "
+            "ORDER BY dt.id DESC LIMIT 100",
+            (project_id, floor_id),
         ).fetchall()
         return jsonify({
             "success": True,
             "history": [dict(row) for row in rows],
         })
+    except ValueError as error:
+        return jsonify({"success": False, "message": str(error)}), 400
     finally:
         connection.close()
 
@@ -390,12 +653,20 @@ def diagnostic_locations():
     project_id = get_or_create_project()
     connection = get_db_connection()
     try:
+        floor_id = resolve_floor_id(
+            connection, project_id, request.args.get("floor_id")
+        )
+        if floor_id is None:
+            return jsonify({"success": True, "locations": []})
         rows = connection.execute(
             "SELECT id, location_name FROM map_points "
-            "WHERE project_id = ? ORDER BY location_name",
-            (project_id,),
+            "WHERE project_id = ? AND floor_plan_id = ? "
+            "ORDER BY location_name",
+            (project_id, floor_id),
         ).fetchall()
         return jsonify({"success": True, "locations": [dict(row) for row in rows]})
+    except ValueError as error:
+        return jsonify({"success": False, "message": str(error)}), 400
     finally:
         connection.close()
 
@@ -405,23 +676,34 @@ def performance_history():
     project_id = get_or_create_project()
     connection = get_db_connection()
     try:
+        floor_id = resolve_floor_id(
+            connection, project_id, request.args.get("floor_id")
+        )
+        if floor_id is None:
+            return jsonify({
+                "success": True,
+                "readings": [],
+                "diagnostics": [],
+            })
         readings = connection.execute(
             "SELECT id, location_name, signal_strength, created_at "
-            "FROM wifi_readings WHERE project_id = ? "
+            "FROM wifi_readings WHERE project_id = ? AND floor_plan_id = ? "
             "ORDER BY id DESC LIMIT 100",
-            (project_id,),
+            (project_id, floor_id),
         ).fetchall()
         diagnostics = connection.execute(
             "SELECT id, test_type, test_status, test_value, test_details, created_at "
-            "FROM diagnostic_tests WHERE project_id = ? "
+            "FROM diagnostic_tests WHERE project_id = ? AND floor_plan_id = ? "
             "ORDER BY id DESC LIMIT 100",
-            (project_id,),
+            (project_id, floor_id),
         ).fetchall()
         return jsonify({
             "success": True,
             "readings": [dict(row) for row in readings],
             "diagnostics": [dict(row) for row in diagnostics],
         })
+    except ValueError as error:
+        return jsonify({"success": False, "message": str(error)}), 400
     finally:
         connection.close()
 
@@ -431,21 +713,37 @@ def diagnosis_summary():
     project_id = get_or_create_project()
     connection = get_db_connection()
     try:
+        floor_id = resolve_floor_id(
+            connection, project_id, request.args.get("floor_id")
+        )
+        if floor_id is None:
+            return jsonify({
+                "success": True,
+                "status": "No analysis yet",
+                "severity": "unknown",
+                "summary": "Upload a floor plan and save coverage readings to begin analysis.",
+                "average_signal": None,
+                "weak_locations": 0,
+                "failed_checks": 0,
+            })
         weak = connection.execute(
             "SELECT COUNT(*) FROM wifi_readings "
-            "WHERE project_id = ? AND signal_strength IS NOT NULL "
+            "WHERE project_id = ? AND floor_plan_id = ? "
+            "AND signal_strength IS NOT NULL "
             "AND signal_strength < 40",
-            (project_id,),
+            (project_id, floor_id),
         ).fetchone()[0]
         readings = connection.execute(
             "SELECT AVG(signal_strength) FROM wifi_readings "
-            "WHERE project_id = ? AND signal_strength IS NOT NULL",
-            (project_id,),
+            "WHERE project_id = ? AND floor_plan_id = ? "
+            "AND signal_strength IS NOT NULL",
+            (project_id, floor_id),
         ).fetchone()[0]
         failed = connection.execute(
             "SELECT COUNT(*) FROM diagnostic_tests "
-            "WHERE project_id = ? AND test_status = 'Failed'",
-            (project_id,),
+            "WHERE project_id = ? AND floor_plan_id = ? "
+            "AND test_status = 'Failed'",
+            (project_id, floor_id),
         ).fetchone()[0]
         average = round(readings, 1) if readings is not None else None
         if average is None:
@@ -473,6 +771,8 @@ def diagnosis_summary():
             "weak_locations": weak,
             "failed_checks": failed,
         })
+    except ValueError as error:
+        return jsonify({"success": False, "message": str(error)}), 400
     finally:
         connection.close()
 
@@ -482,20 +782,36 @@ def report_summary():
     project_id = get_or_create_project()
     connection = get_db_connection()
     try:
+        floor_id = resolve_floor_id(
+            connection, project_id, request.args.get("floor_id")
+        )
+        if floor_id is None:
+            return jsonify({
+                "success": True,
+                "measurement_count": 0,
+                "average_signal": None,
+                "minimum_signal": None,
+                "maximum_signal": None,
+                "weak_count": 0,
+                "diagnostic_count": 0,
+            })
         readings = connection.execute(
             "SELECT COUNT(*), AVG(signal_strength), MIN(signal_strength), "
             "MAX(signal_strength) FROM wifi_readings "
-            "WHERE project_id = ? AND signal_strength IS NOT NULL",
-            (project_id,),
+            "WHERE project_id = ? AND floor_plan_id = ? "
+            "AND signal_strength IS NOT NULL",
+            (project_id, floor_id),
         ).fetchone()
         diagnostic_count = connection.execute(
-            "SELECT COUNT(*) FROM diagnostic_tests WHERE project_id = ?",
-            (project_id,),
+            "SELECT COUNT(*) FROM diagnostic_tests "
+            "WHERE project_id = ? AND floor_plan_id = ?",
+            (project_id, floor_id),
         ).fetchone()[0]
         weak_count = connection.execute(
             "SELECT COUNT(*) FROM wifi_readings "
-            "WHERE project_id = ? AND signal_strength < 40",
-            (project_id,),
+            "WHERE project_id = ? AND floor_plan_id = ? "
+            "AND signal_strength < 40",
+            (project_id, floor_id),
         ).fetchone()[0]
         return jsonify({
             "success": True,
@@ -506,6 +822,8 @@ def report_summary():
             "weak_count": weak_count,
             "diagnostic_count": diagnostic_count,
         })
+    except ValueError as error:
+        return jsonify({"success": False, "message": str(error)}), 400
     finally:
         connection.close()
 
@@ -518,6 +836,142 @@ def wifi_scan_api():
     return jsonify(result)
 
 
+@app.route("/api/wifi/interference/scan", methods=["POST"])
+def scan_wifi_interference():
+    scan_result = scan_nearby_networks()
+    if not scan_result["success"]:
+        return jsonify(scan_result), 503
+
+    current_scan = scan_wifi()
+    current_network = None
+    if current_scan.get("success") and current_scan.get("connected"):
+        try:
+            current_channel = int(current_scan.get("channel"))
+        except (TypeError, ValueError):
+            current_channel = None
+        frequency = current_scan.get("frequency", "")
+        current_band = next(
+            (
+                band for band in ("2.4 GHz", "5 GHz", "6 GHz")
+                if band in frequency
+            ),
+            "Unknown",
+        )
+        if current_channel is not None:
+            current_network = {
+                "ssid": current_scan.get("ssid", ""),
+                "bssid": current_scan.get("bssid", ""),
+                "channel": current_channel,
+                "band": current_band,
+            }
+
+    analysis = analyze_channels(
+        scan_result["networks"],
+        current_network=current_network,
+    )
+    networks = analysis.pop("networks")
+    project_id = get_or_create_project()
+    connection = get_db_connection()
+    try:
+        cursor = connection.execute(
+            "INSERT INTO wifi_channel_scans "
+            "(project_id, network_count, analysis_json) VALUES (?, ?, ?)",
+            (
+                project_id,
+                analysis["network_count"],
+                json.dumps(analysis, ensure_ascii=False, allow_nan=False),
+            ),
+        )
+        scan_id = cursor.lastrowid
+        connection.executemany(
+            "INSERT INTO wifi_channel_scan_networks "
+            "(scan_id, ssid, bssid, signal_strength, channel, band, "
+            "frequency_mhz, is_current) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    scan_id,
+                    network["ssid"],
+                    network["bssid"],
+                    network["signal_strength"],
+                    network["channel"],
+                    network["band"],
+                    network["frequency_mhz"],
+                    int(network["is_current"]),
+                )
+                for network in networks
+            ],
+        )
+        connection.commit()
+        return jsonify({
+            "success": True,
+            "scan_id": scan_id,
+            "created_at": connection.execute(
+                "SELECT created_at FROM wifi_channel_scans WHERE id = ?",
+                (scan_id,),
+            ).fetchone()["created_at"],
+            "analysis": analysis,
+            "networks": networks,
+        })
+    except Exception as error:
+        connection.rollback()
+        return jsonify({
+            "success": False,
+            "message": f"Unable to save channel analysis: {error}",
+        }), 500
+    finally:
+        connection.close()
+
+
+@app.route("/api/wifi/interference/history", methods=["GET", "DELETE"])
+def wifi_interference_history():
+    project_id = get_or_create_project()
+    connection = get_db_connection()
+    try:
+        if request.method == "DELETE":
+            connection.execute(
+                "DELETE FROM wifi_channel_scan_networks "
+                "WHERE scan_id IN ("
+                "SELECT id FROM wifi_channel_scans WHERE project_id = ?"
+                ")",
+                (project_id,),
+            )
+            deleted_scans = connection.execute(
+                "DELETE FROM wifi_channel_scans WHERE project_id = ?",
+                (project_id,),
+            ).rowcount
+            connection.commit()
+            return jsonify({
+                "success": True,
+                "deleted_scans": deleted_scans,
+            })
+
+        scans = connection.execute(
+            "SELECT id, network_count, analysis_json, created_at "
+            "FROM wifi_channel_scans WHERE project_id = ? "
+            "ORDER BY id DESC LIMIT 20",
+            (project_id,),
+        ).fetchall()
+        history = []
+        for scan in scans:
+            networks = connection.execute(
+                "SELECT ssid, bssid, signal_strength, channel, band, "
+                "frequency_mhz, is_current "
+                "FROM wifi_channel_scan_networks WHERE scan_id = ? "
+                "ORDER BY band, channel, signal_strength DESC",
+                (scan["id"],),
+            ).fetchall()
+            history.append({
+                "scan_id": scan["id"],
+                "network_count": scan["network_count"],
+                "created_at": scan["created_at"],
+                "analysis": json.loads(scan["analysis_json"]),
+                "networks": [dict(network) for network in networks],
+            })
+        return jsonify({"success": True, "history": history})
+    finally:
+        connection.close()
+
+
 @app.route("/api/floorplan", methods=["GET"])
 def get_floorplan():
 
@@ -525,13 +979,18 @@ def get_floorplan():
 
     connection = get_db_connection()
 
-    floor_plan = connection.execute("""
-        SELECT *
-        FROM floor_plans
-        WHERE project_id = ?
-        ORDER BY id DESC
-        LIMIT 1
-    """, (project_id,)).fetchone()
+    try:
+        floor_plan_id = resolve_floor_id(
+            connection, project_id, request.args.get("floor_id")
+        )
+    except ValueError as error:
+        connection.close()
+        return jsonify({"success": False, "message": str(error)}), 400
+
+    floor_plan = connection.execute(
+        "SELECT * FROM floor_plans WHERE id = ? AND project_id = ?",
+        (floor_plan_id, project_id),
+    ).fetchone() if floor_plan_id else None
 
     if not floor_plan:
 
@@ -540,16 +999,21 @@ def get_floorplan():
         return jsonify({
             "success": True,
             "uploaded": False,
+            "floor_id": None,
             "message": "No floor plan uploaded yet."
         })
 
-    floor_plan_id = floor_plan["id"] if hasattr(
-        floor_plan, "keys"
-    ) else floor_plan[0]
-
-    filename = floor_plan["filename"] if hasattr(
-        floor_plan, "keys"
-    ) else floor_plan[2]
+    floor_plan_id = floor_plan["id"]
+    filename = floor_plan["filename"]
+    if not filename:
+        connection.close()
+        return jsonify({
+            "success": True,
+            "uploaded": False,
+            "floor_id": floor_plan_id,
+            "floor_name": floor_plan["floor_name"],
+            "message": "Upload a floor plan image for this floor."
+        })
 
     points = connection.execute("""
         SELECT
@@ -584,6 +1048,7 @@ def get_floorplan():
             "location_name": point["location_name"],
             "x_percent": point["x_percent"],
             "y_percent": point["y_percent"],
+            "created_at": point["created_at"],
             "signal_strength": point["signal_strength"]
         })
 
@@ -602,6 +1067,8 @@ def get_floorplan():
     return jsonify({
         "success": True,
         "uploaded": True,
+        "floor_id": floor_plan_id,
+        "floor_name": floor_plan["floor_name"],
         "floor_plan_id": floor_plan_id,
         "image_url": f"/uploads/floorplans/{filename}",
         "width": image_width,
@@ -1041,22 +1508,19 @@ def add_map_point():
 
     try:
 
-        floor_plan = connection.execute("""
-            SELECT id
-            FROM floor_plans
-            WHERE project_id = ?
-            ORDER BY id DESC
-            LIMIT 1
-        """, (project_id,)).fetchone()
+        try:
+            floor_plan_id = resolve_floor_id(
+                connection, project_id, data.get("floor_id")
+            )
+        except ValueError as error:
+            return jsonify({"success": False, "message": str(error)}), 400
 
-        if not floor_plan:
+        if not floor_plan_id:
 
             return jsonify({
                 "success": False,
                 "message": "Upload a floor plan first."
             }), 400
-
-        floor_plan_id = floor_plan["id"]
 
         cursor = connection.execute("""
             INSERT INTO map_points
@@ -1082,14 +1546,16 @@ def add_map_point():
             INSERT INTO wifi_readings
             (
                 project_id,
+                floor_plan_id,
                 location_name,
                 signal_strength,
                 created_at,
                 map_point_id
             )
-            VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?)
+            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?)
         """, (
             project_id,
+            floor_plan_id,
             location_name,
             signal,
             point_id
@@ -1130,6 +1596,14 @@ def generate_heatmap():
     connection = get_db_connection()
 
     try:
+        floor_id = resolve_floor_id(
+            connection, project_id, request.args.get("floor_id")
+        )
+        if floor_id is None:
+            return jsonify({
+                "success": False,
+                "message": "Create a floor and add measurements first.",
+            }), 400
         rows = connection.execute("""
             SELECT
                 mp.x_percent,
@@ -1138,9 +1612,9 @@ def generate_heatmap():
             FROM map_points mp
             JOIN wifi_readings wr
                 ON wr.map_point_id = mp.id
-            WHERE mp.project_id = ?
+            WHERE mp.project_id = ? AND mp.floor_plan_id = ?
             ORDER BY wr.id DESC
-        """, (project_id,)).fetchall()
+        """, (project_id, floor_id)).fetchall()
 
         # Keep only the latest reading for each map point
         latest_readings = {}
@@ -1178,6 +1652,7 @@ def generate_heatmap():
             "success": True,
             "message": "Heatmap generated successfully.",
             "measurement_count": len(points),
+            "floor_id": floor_id,
             "grid_size": 50,
             "heatmap": heatmap
         })

@@ -1,13 +1,14 @@
 
 let selectedLocation = null;
 let savedPoints = [];
+let currentFloorId = null;
 
 // ==========================================
 // LOAD FLOOR PLAN WHEN PAGE OPENS
 // ==========================================
 
 document.addEventListener("DOMContentLoaded", () => {
-    loadFloorplan();
+    loadFloorList();
 });
 
 
@@ -15,11 +16,13 @@ document.addEventListener("DOMContentLoaded", () => {
 // UPLOAD FLOOR PLAN
 // ==========================================
 
-async function uploadFloorplan() {
+async function uploadFloorplan(replaceSelected) {
 
     const input = document.getElementById("floorplanInput");
     const message = document.getElementById("uploadMessage");
-    const button = document.getElementById("uploadBtn");
+    const button = document.getElementById(
+        replaceSelected ? "replaceFloorplanBtn" : "uploadBtn"
+    );
 
     const file = input.files[0];
 
@@ -42,8 +45,23 @@ async function uploadFloorplan() {
 
     const formData = new FormData();
     formData.append("floorplan", file);
+    if (replaceSelected) {
+        if (!currentFloorId) {
+            message.textContent = "Select a floor before replacing its plan.";
+            return;
+        }
+        formData.append("floor_id", currentFloorId);
+    } else {
+        const floorName = document.getElementById("newFloorName").value.trim();
+        if (!floorName) {
+            message.textContent = "Enter a name for the new floor.";
+            return;
+        }
+        formData.append("floor_name", floorName);
+    }
 
     button.disabled = true;
+    const originalText = button.textContent;
     button.textContent = "Uploading...";
 
     try {
@@ -62,7 +80,11 @@ async function uploadFloorplan() {
 
         message.textContent = data.message;
         input.value = "";
+        document.getElementById("newFloorName").value = "";
+        currentFloorId = String(data.floor_id);
+        localStorage.setItem("wifiSenseFloorId", currentFloorId);
 
+        await loadFloorList();
         await loadFloorplan();
 
     } catch (error) {
@@ -73,10 +95,125 @@ async function uploadFloorplan() {
     } finally {
 
         button.disabled = false;
-        button.textContent = "Upload Floor Plan";
+        button.textContent = originalText;
 
     }
 }
+
+async function loadFloorList() {
+    const select = document.getElementById("coverageFloorSelect");
+    try {
+        const response = await fetch("/api/floors");
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || "Unable to load floors.");
+        }
+        select.innerHTML = "";
+        if (data.floors.length === 0) {
+            select.add(new Option("No floors created", ""));
+            currentFloorId = null;
+        } else {
+            data.floors.forEach(floor => {
+                const option = new Option(floor.floor_name, floor.id);
+                if (!floor.filename) option.textContent += " (plan needed)";
+                select.add(option);
+            });
+            const savedId = localStorage.getItem("wifiSenseFloorId");
+            currentFloorId = data.floors.some(floor => String(floor.id) === savedId)
+                ? savedId : String(data.floors[data.floors.length - 1].id);
+            select.value = currentFloorId;
+            localStorage.setItem("wifiSenseFloorId", currentFloorId);
+        }
+        await loadFloorplan();
+    } catch (error) {
+        document.getElementById("uploadMessage").textContent = error.message;
+        console.error("Floor list loading failed:", error);
+    }
+}
+
+async function createFloor() {
+    const input = document.getElementById("newFloorName");
+    const message = document.getElementById("uploadMessage");
+    const floorName = input.value.trim();
+    if (!floorName) {
+        message.textContent = "Enter a name for the new floor.";
+        return;
+    }
+    try {
+        const response = await fetch("/api/floors", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({floor_name: floorName})
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || "Unable to create floor.");
+        }
+        currentFloorId = String(data.floor.id);
+        localStorage.setItem("wifiSenseFloorId", currentFloorId);
+        input.value = "";
+        message.textContent = "Floor created. Upload a floor plan image to continue.";
+        await loadFloorList();
+    } catch (error) {
+        message.textContent = error.message;
+    }
+}
+
+async function renameFloor() {
+    if (!currentFloorId) return;
+    const currentName = document.getElementById("coverageFloorSelect")
+        .selectedOptions[0].textContent.replace(" (plan needed)", "");
+    const floorName = window.prompt("Enter a new floor name:", currentName);
+    if (floorName === null) return;
+    try {
+        const response = await fetch("/api/floors/" + currentFloorId, {
+            method: "PATCH",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({floor_name: floorName.trim()})
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || "Unable to rename floor.");
+        }
+        await loadFloorList();
+    } catch (error) {
+        document.getElementById("uploadMessage").textContent = error.message;
+    }
+}
+
+async function deleteFloor() {
+    if (!currentFloorId) return;
+    if (!window.confirm("Delete this floor and all of its measurements and diagnostics?")) return;
+    try {
+        const response = await fetch("/api/floors/" + currentFloorId, {
+            method: "DELETE"
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || "Unable to delete floor.");
+        }
+        localStorage.removeItem("wifiSenseFloorId");
+        selectedLocation = null;
+        document.getElementById("locationPanel").hidden = true;
+        document.getElementById("heatmapWrapper").hidden = true;
+        await loadFloorList();
+    } catch (error) {
+        document.getElementById("uploadMessage").textContent = error.message;
+    }
+}
+
+document.getElementById("coverageFloorSelect").addEventListener("change", event => {
+    currentFloorId = event.target.value || null;
+    if (currentFloorId) localStorage.setItem("wifiSenseFloorId", currentFloorId);
+    else localStorage.removeItem("wifiSenseFloorId");
+    selectedLocation = null;
+    document.getElementById("locationPanel").hidden = true;
+    document.getElementById("heatmapWrapper").hidden = true;
+    loadFloorplan();
+});
+document.getElementById("createFloorBtn").addEventListener("click", createFloor);
+document.getElementById("renameFloorBtn").addEventListener("click", renameFloor);
+document.getElementById("deleteFloorBtn").addEventListener("click", deleteFloor);
 
 
 // ==========================================
@@ -87,7 +224,9 @@ async function loadFloorplan() {
 
     try {
 
-        const response = await fetch("/api/floorplan");
+        const suffix = currentFloorId
+            ? "?floor_id=" + encodeURIComponent(currentFloorId) : "";
+        const response = await fetch("/api/floorplan" + suffix);
         const data = await response.json();
 
         const emptyMap = document.getElementById("emptyMap");
@@ -100,7 +239,7 @@ async function loadFloorplan() {
             emptyMap.hidden = false;
             wrapper.hidden = true;
 
-            status.textContent = "No Floor Plan";
+            status.textContent = data.floor_name || "No Floor Plan";
 
             savedPoints = [];
 
@@ -112,7 +251,7 @@ async function loadFloorplan() {
         emptyMap.hidden = true;
         wrapper.hidden = false;
 
-        status.textContent = "Floor Plan Loaded";
+        status.textContent = data.floor_name + " Loaded";
 
         savedPoints = data.points || [];
 
@@ -302,7 +441,9 @@ async function saveLocation() {
 
                 x_percent: selectedLocation.x_percent,
 
-                y_percent: selectedLocation.y_percent
+                y_percent: selectedLocation.y_percent,
+
+                floor_id: currentFloorId
 
             })
 
@@ -493,7 +634,9 @@ async function generateHeatmap() {
 
     try {
 
-        const response = await fetch("/api/heatmap");
+        const suffix = currentFloorId
+            ? "?floor_id=" + encodeURIComponent(currentFloorId) : "";
+        const response = await fetch("/api/heatmap" + suffix);
 
         const data = await response.json();
 

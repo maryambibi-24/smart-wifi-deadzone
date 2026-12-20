@@ -9,6 +9,12 @@
         <h1>Network Diagnostic Center</h1>
         <p>Test internet connectivity, latency, packet loss, and DNS resolution.</p>
     </div>
+    <div class="floor-selector">
+        <label for="diagnosticFloorSelect">Floor</label>
+        <select id="diagnosticFloorSelect" class="form-control">
+            <option value="">Loading floors...</option>
+        </select>
+    </div>
 </div>
 
 <div class="panel">
@@ -66,10 +72,14 @@
 
 <script>
 async function loadDiagnosticLocations() {
-    const response = await fetch("/api/diagnostics/locations");
+    const floorId = document.getElementById("diagnosticFloorSelect").value;
+    const suffix = floorId ? "?floor_id=" + encodeURIComponent(floorId) : "";
+    const response = await fetch("/api/diagnostics/locations" + suffix);
     const data = await response.json();
     if (!data.success) return;
     const select = document.getElementById("diagnosticLocation");
+    select.innerHTML = "";
+    select.add(new Option("General network check", ""));
     data.locations.forEach(location => {
         const option = document.createElement("option");
         option.value = location.id;
@@ -82,6 +92,7 @@ async function runDiagnostics() {
     const button = document.getElementById("runDiagnosticsBtn");
     const message = document.getElementById("diagnosticMessage");
     const location = document.getElementById("diagnosticLocation").value;
+    const floorId = document.getElementById("diagnosticFloorSelect").value;
     button.disabled = true;
     button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Testing...';
     message.textContent = "Running network checks...";
@@ -89,7 +100,10 @@ async function runDiagnostics() {
         const response = await fetch("/api/diagnostics/run", {
             method: "POST",
             headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({map_point_id: location || null})
+            body: JSON.stringify({
+                map_point_id: location || null,
+                floor_id: floorId || null
+            })
         });
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.message || "Diagnostics failed.");
@@ -120,7 +134,9 @@ function renderDiagnosticResults(results) {
 }
 
 async function loadDiagnosticHistory() {
-    const response = await fetch("/api/diagnostics/history");
+    const floorId = document.getElementById("diagnosticFloorSelect").value;
+    const suffix = floorId ? "?floor_id=" + encodeURIComponent(floorId) : "";
+    const response = await fetch("/api/diagnostics/history" + suffix);
     const data = await response.json();
     const body = document.getElementById("diagnosticHistory");
     body.innerHTML = "";
@@ -140,6 +156,23 @@ async function loadDiagnosticHistory() {
     });
 }
 
+async function loadDiagnosticFloors() {
+    const response = await fetch("/api/floors");
+    const data = await response.json();
+    if (!data.success) return;
+    const select = document.getElementById("diagnosticFloorSelect");
+    select.innerHTML = "";
+    if (!data.floors.length) {
+        select.add(new Option("No floors created", ""));
+    } else {
+        data.floors.forEach(floor => select.add(new Option(floor.floor_name, floor.id)));
+        const savedId = localStorage.getItem("wifiSenseFloorId");
+        select.value = data.floors.some(floor => String(floor.id) === savedId)
+            ? savedId : String(data.floors[data.floors.length - 1].id);
+    }
+    await Promise.all([loadDiagnosticLocations(), loadDiagnosticHistory()]);
+}
+
 function escapeDiagnosticText(value) {
     const element = document.createElement("div");
     element.textContent = value == null ? "" : value;
@@ -147,9 +180,13 @@ function escapeDiagnosticText(value) {
 }
 
 document.getElementById("runDiagnosticsBtn").addEventListener("click", runDiagnostics);
+document.getElementById("diagnosticFloorSelect").addEventListener("change", () => {
+    localStorage.setItem("wifiSenseFloorId", document.getElementById("diagnosticFloorSelect").value);
+    document.getElementById("diagnosticLocation").value = "";
+    Promise.all([loadDiagnosticLocations(), loadDiagnosticHistory()]);
+});
 document.addEventListener("DOMContentLoaded", () => {
-    loadDiagnosticLocations();
-    loadDiagnosticHistory();
+    loadDiagnosticFloors();
 });
 </script>
 {% endblock %}

@@ -26,13 +26,29 @@
         <i class="fa-solid fa-map"></i>
     </div>
 
+    <div class="floor-management-controls">
+        <label for="coverageFloorSelect">Current floor</label>
+        <select id="coverageFloorSelect" class="form-control">
+            <option value="">No floors created</option>
+        </select>
+        <button class="cancel-button" id="renameFloorBtn" type="button">Rename</button>
+        <button class="cancel-button" id="deleteFloorBtn" type="button">Delete Floor</button>
+    </div>
+
+    <div class="floor-management-controls">
+        <label for="newFloorName">New floor name</label>
+        <input type="text" id="newFloorName" class="form-control"
+               maxlength="100" placeholder="Example: Second Floor">
+        <button class="scan-button" id="createFloorBtn" type="button">Create Floor</button>
+    </div>
+
     <div class="upload-area">
 
         <i class="fa-solid fa-cloud-arrow-up"></i>
 
-        <h3>Upload Floor Plan</h3>
+        <h3>Floor Plan Image</h3>
 
-        <p>Select an image of your building floor plan.</p>
+        <p>Upload an image for a new floor, or replace the selected floor's plan.</p>
 
         <input
             type="file"
@@ -43,9 +59,16 @@
         <button
             class="scan-button"
             id="uploadBtn"
-            onclick="uploadFloorplan()"
+            onclick="uploadFloorplan(false)"
         >
-            Upload Floor Plan
+            Upload as New Floor
+        </button>
+        <button
+            class="cancel-button"
+            id="replaceFloorplanBtn"
+            onclick="uploadFloorplan(true)"
+        >
+            Replace Selected Floor Plan
         </button>
 
         <p class="small-label">

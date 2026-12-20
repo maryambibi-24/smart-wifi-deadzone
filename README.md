@@ -9,16 +9,22 @@ The application lets users upload a floor plan, mark locations on that plan, col
 - **Wi-Fi scanner**
   - Uses Windows `netsh wlan show interfaces`
   - Displays the SSID, BSSID, signal strength, channel, frequency, radio type, interface, and link rates
+  - Scans nearby BSSIDs with `netsh wlan show networks mode=bssid`
+- **Wi-Fi interference and channel analysis**
+  - Groups detected access points by band and channel
+  - Estimates congestion from visible network counts, signal levels, and approximate 2.4 GHz channel overlap
+  - Suggests lower-congestion channels to test and stores dated scan history
 - **Floor-plan coverage mapping**
-  - Uploads PNG, JPG, or JPEG floor plans up to 10 MB
-  - Adds named measurement points to an interactive floor plan
-  - Saves each location's current signal strength
+  - Creates, renames, and deletes multiple project floors
+  - Uploads a separate PNG, JPG, or JPEG floor plan (up to 10 MB) per floor
+  - Adds named measurement points to the selected floor plan
+  - Saves Wi-Fi readings and diagnostic history independently for each floor
 - **Smart router placement**
   - Compares relocation of the current router with adding a separate access point
   - Ranks positions on a generated floor-plan grid using the latest mapped readings
   - Stores the marked current router location and saved recommendation history
 - **Wi-Fi heatmap**
-  - Generates an estimated 50 x 50 coverage grid with inverse-distance weighting
+  - Generates an estimated 50 x 50 coverage grid independently for each floor
   - Color-codes coverage from excellent to very weak
 - **Network diagnostics**
   - Checks internet connectivity
@@ -30,7 +36,7 @@ The application lets users upload a floor plan, mark locations on that plan, col
   - Displays recent activity and saved diagnostic history
   - Provides root-cause status and report statistics
 - **SQLite persistence**
-  - Stores projects, floor plans, mapped locations, Wi-Fi readings, and diagnostic tests
+  - Stores projects, floors, mapped locations, Wi-Fi readings, diagnostic tests, and channel scan history
 
 ## Technology Stack
 
@@ -50,13 +56,14 @@ smart-wifi-deadzone/
 |   |-- db.py               # SQLite connection and schema initialization
 |   `-- schema.sql          # Base database schema
 |-- modules/
-|   |-- wifi_scanner.py     # Windows Wi-Fi interface scanner
+|   |-- wifi_scanner.py     # Windows interface and nearby-network scanning
+|   |-- channel_analyzer.py # Channel grouping, congestion, and recommendations
 |   |-- network_diagnostics.py
 |   `-- heatmap_generator.py
 |-- templates/              # Jinja web pages
 |-- static/
 |   |-- style.css
-|   `-- js/floorplan.js     # Floor-plan and heatmap browser logic
+|   `-- js/                 # Floor-plan, scanner, and channel-chart logic
 |-- uploads/floorplans/     # Uploaded floor-plan images
 |-- instance/               # SQLite database
 `-- requirements.txt
@@ -69,7 +76,7 @@ smart-wifi-deadzone/
 - An active wireless connection for signal measurements
 - Internet access for CDN-hosted Font Awesome icons
 
-The Wi-Fi scanner is currently Windows-only because it calls `netsh`. Diagnostic routes can still run on other systems, but Windows is required for the complete application.
+Wi-Fi interface and nearby-network scanning require Windows `netsh` and a wireless adapter capable of reporting visible BSSIDs. Diagnostic routes can still run on other systems, but WiFiSense's live scan and channel-analysis features are Windows-only.
 
 ## Installation
 
@@ -119,15 +126,17 @@ The application initializes the SQLite database and creates the required upload 
 ## How to Use
 
 1. Open the **Wi-Fi Scanner** page and scan the current network.
-2. Open **Coverage Mapping**.
-3. Upload a PNG, JPG, or JPEG floor plan.
-4. Click a location on the floor plan and enter a location name.
-5. Select **Scan & Save Location**. The app reads the current Windows Wi-Fi signal and stores it for that location.
-6. Repeat at multiple locations.
-7. Select **Generate Heatmap** after saving at least two measurement locations.
-8. Open **Network Diagnostics** to test internet connectivity, latency, packet loss, and DNS.
-9. Use **Dashboard**, **History**, **Reports**, and **Root-Cause Analysis** to review saved results.
-10. Open **Router Placement**, mark the current router on the floor plan, and request a relocation or additional-access-point estimate. Collect at least two measured locations first.
+2. Select **Scan Nearby Networks** to view detected SSIDs/BSSIDs, signal strength, bands, channel congestion, channel recommendations, and saved scan history.
+3. Open **Coverage Mapping**.
+4. Create a floor and select it, or upload an image as a new floor.
+5. Upload a PNG, JPG, or JPEG floor plan for the selected floor.
+6. Click a location on the floor plan and enter a location name.
+7. Select **Scan & Save Location**. The app reads the current Windows Wi-Fi signal and stores it on the selected floor.
+8. Repeat at multiple locations. Each floor has its own measurement history and heatmap.
+9. Select **Generate Heatmap** after saving at least two measurement locations on that floor.
+10. Open **Network Diagnostics** to test internet connectivity, latency, packet loss, and DNS for the selected floor.
+11. Use the floor selector on **Dashboard** and **History** to review each floor's plan and saved results.
+12. Open **Router Placement**, mark the current router on the floor plan, and request a relocation or additional-access-point estimate. Collect at least two measured locations first.
 
 ## Router Placement Estimates
 
@@ -141,6 +150,8 @@ The placement page uses these APIs:
 - `POST /api/router-recommendations/relocation` — rank relocation candidates
 - `POST /api/router-recommendations/access-point` — rank additional-AP candidates
 - `POST /api/router-recommendations/save` and `GET /api/router-recommendations/history` — save and list recommendations
+
+The channel analyzer uses `POST /api/wifi/interference/scan` to capture a nearby-network snapshot, `GET /api/wifi/interference/history` to retrieve saved snapshots, and `DELETE /api/wifi/interference/history` to clear the current project's saved snapshots. Congestion scores are estimates, not airtime or noise measurements: Windows does not report channel width or airtime, so overlap is approximated for 2.4 GHz and same-channel reuse is used for 5/6 GHz. Recommendations are suggestions to test; router channel support and allowed channels vary by region, and WiFiSense does not configure the router.
 
 ## Database
 
@@ -159,6 +170,8 @@ The database helper initializes:
 - `diagnostic_tests`
 - `router_positions`
 - `router_recommendations`
+- `wifi_channel_scans`
+- `wifi_channel_scan_networks`
 
 Do not delete the database while the server is running. Back up `instance/wifi_database.db` before resetting or replacing survey data.
 

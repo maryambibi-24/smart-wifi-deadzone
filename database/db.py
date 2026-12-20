@@ -41,12 +41,27 @@ def initialize_mapping_tables():
         CREATE TABLE IF NOT EXISTS floor_plans (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER NOT NULL,
+            floor_name TEXT NOT NULL DEFAULT 'Floor',
             filename TEXT NOT NULL,
             original_filename TEXT,
             uploaded_at TEXT DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (project_id) REFERENCES projects(id)
         )
     """)
+
+    floor_plan_columns = {
+        column[1]
+        for column in connection.execute(
+            "PRAGMA table_info(floor_plans)"
+        ).fetchall()
+    }
+    if "floor_name" not in floor_plan_columns:
+        connection.execute(
+            "ALTER TABLE floor_plans ADD COLUMN floor_name TEXT NOT NULL DEFAULT 'Floor'"
+        )
+        connection.execute(
+            "UPDATE floor_plans SET floor_name = 'Floor ' || id"
+        )
 
     connection.execute("""
         CREATE TABLE IF NOT EXISTS map_points (
@@ -108,10 +123,24 @@ def initialize_mapping_tables():
             ADD COLUMN map_point_id INTEGER
         """)
 
+    if "floor_plan_id" not in column_names:
+        connection.execute(
+            "ALTER TABLE wifi_readings ADD COLUMN floor_plan_id INTEGER"
+        )
+    connection.execute("""
+        UPDATE wifi_readings
+        SET floor_plan_id = (
+            SELECT floor_plan_id FROM map_points
+            WHERE map_points.id = wifi_readings.map_point_id
+        )
+        WHERE floor_plan_id IS NULL AND map_point_id IS NOT NULL
+    """)
+
     connection.execute("""
         CREATE TABLE IF NOT EXISTS diagnostic_tests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER,
+            floor_plan_id INTEGER,
             map_point_id INTEGER,
             test_type TEXT NOT NULL,
             test_status TEXT,
@@ -129,6 +158,7 @@ def initialize_mapping_tables():
         ).fetchall()
     }
     for column_name, column_type in (
+        ("floor_plan_id", "INTEGER"),
         ("map_point_id", "INTEGER"),
         ("test_status", "TEXT"),
         ("test_value", "TEXT"),
@@ -138,5 +168,44 @@ def initialize_mapping_tables():
             connection.execute(
                 f"ALTER TABLE diagnostic_tests ADD COLUMN {column_name} {column_type}"
             )
+    connection.execute("""
+        UPDATE diagnostic_tests
+        SET floor_plan_id = (
+            SELECT floor_plan_id FROM map_points
+            WHERE map_points.id = diagnostic_tests.map_point_id
+        )
+        WHERE floor_plan_id IS NULL AND map_point_id IS NOT NULL
+    """)
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_floor_plans_project
+        ON floor_plans(project_id, id)
+    """)
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_wifi_readings_floor
+        ON wifi_readings(floor_plan_id, id)
+    """)
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_diagnostic_tests_floor
+        ON diagnostic_tests(floor_plan_id, id)
+    """)
+    channel_network_columns = {
+        column[1]
+        for column in connection.execute(
+            "PRAGMA table_info(wifi_channel_scan_networks)"
+        ).fetchall()
+    }
+    if "is_current" not in channel_network_columns:
+        connection.execute(
+            "ALTER TABLE wifi_channel_scan_networks "
+            "ADD COLUMN is_current INTEGER NOT NULL DEFAULT 0"
+        )
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_wifi_channel_scans_project
+        ON wifi_channel_scans(project_id, id)
+    """)
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_wifi_channel_scan_networks_scan
+        ON wifi_channel_scan_networks(scan_id, id)
+    """)
     connection.commit()
     connection.close()

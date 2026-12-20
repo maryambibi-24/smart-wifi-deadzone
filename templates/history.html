@@ -9,6 +9,12 @@
 <div class="page-intro">
     <h1>Network Performance History</h1>
     <p>Review previous Wi-Fi measurements and network diagnostics.</p>
+    <div class="floor-selector">
+        <label for="historyFloorSelect">Floor history</label>
+        <select id="historyFloorSelect" class="form-control">
+            <option value="">Loading floors...</option>
+        </select>
+    </div>
 </div>
 
 <div class="panel">
@@ -28,7 +34,9 @@
 <script>
 async function loadHistory() {
     try {
-        const response = await fetch("/api/history");
+        const floorId = document.getElementById("historyFloorSelect").value;
+        const suffix = floorId ? "?floor_id=" + encodeURIComponent(floorId) : "";
+        const response = await fetch("/api/history" + suffix);
         const data = await response.json();
         if (!data.success) return;
         renderReadings(data.readings);
@@ -36,6 +44,24 @@ async function loadHistory() {
     } catch (error) {
         console.error("History loading failed:", error);
     }
+}
+
+async function loadHistoryFloors() {
+    const response = await fetch("/api/floors");
+    const data = await response.json();
+    if (!data.success) return;
+    const select = document.getElementById("historyFloorSelect");
+    select.innerHTML = "";
+    if (!data.floors.length) {
+        select.add(new Option("No floors created", ""));
+        await loadHistory();
+        return;
+    }
+    data.floors.forEach(floor => select.add(new Option(floor.floor_name, floor.id)));
+    const savedId = localStorage.getItem("wifiSenseFloorId");
+    select.value = data.floors.some(floor => String(floor.id) === savedId)
+        ? savedId : String(data.floors[data.floors.length - 1].id);
+    await loadHistory();
 }
 
 function tableHtml(headers, rows) {
@@ -93,7 +119,11 @@ document.querySelectorAll("[data-history-tab]").forEach(button => {
     });
 });
 
-document.addEventListener("DOMContentLoaded", loadHistory);
+document.getElementById("historyFloorSelect").addEventListener("change", () => {
+    localStorage.setItem("wifiSenseFloorId", document.getElementById("historyFloorSelect").value);
+    loadHistory();
+});
+document.addEventListener("DOMContentLoaded", loadHistoryFloors);
 </script>
 
 {% endblock %}

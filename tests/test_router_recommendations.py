@@ -1,6 +1,8 @@
+import io
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -63,9 +65,9 @@ class RouterRecommendationApiTests(unittest.TestCase):
             point_ids.append(point_id)
             connection.execute(
                 "INSERT INTO wifi_readings "
-                "(project_id, map_point_id, location_name, signal_strength) "
-                "VALUES (?, ?, ?, ?)",
-                (project_id, point_id, name, signal),
+                "(project_id, floor_plan_id, map_point_id, location_name, signal_strength) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (project_id, floor_plan_id, point_id, name, signal),
             )
         connection.execute(
             "INSERT INTO router_positions "
@@ -186,6 +188,8 @@ class RouterRecommendationApiTests(unittest.TestCase):
         for path in (
             "/",
             "/wifi-scanner",
+            "/static/js/wifi_scanner.js",
+            "/static/js/channel_analyzer.js",
             "/coverage-mapping",
             "/router-recommendation",
             "/diagnostics",
@@ -207,6 +211,316 @@ class RouterRecommendationApiTests(unittest.TestCase):
         floorplan = self.client.get("/api/floorplan").get_json()
         self.assertEqual(floorplan["width"], 300)
         self.assertEqual(floorplan["height"], 200)
+
+    def test_interference_scan_persists_networks_and_analysis(self):
+        networks = [{
+            "ssid": "Office",
+            "bssid": "00:11:22:33:44:55",
+            "signal_strength": 88,
+            "channel": 1,
+            "band": "2.4 GHz",
+            "frequency_mhz": 2412,
+        }]
+        current_network = {
+            "success": True,
+            "connected": True,
+            "ssid": "Office",
+            "bssid": "00:11:22:33:44:55",
+            "channel": "1",
+            "frequency": "2412 MHz (2.4 GHz)",
+        }
+        with patch.object(
+            wifi_app,
+            "scan_nearby_networks",
+            return_value={"success": True, "networks": networks},
+        ), patch.object(wifi_app, "scan_wifi", return_value=current_network):
+            response = self.client.post("/api/wifi/interference/scan")
+
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()
+        self.assertEqual(result["analysis"]["network_count"], 1)
+        self.assertTrue(result["networks"][0]["is_current"])
+        self.assertGreater(len(result["analysis"]["recommendations"]), 0)
+
+        history = self.client.get(
+            "/api/wifi/interference/history"
+        ).get_json()["history"]
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["network_count"], 1)
+        self.assertEqual(history[0]["networks"][0]["ssid"], "Office")
+        self.assertEqual(history[0]["analysis"]["current_network"]["channel"], 1)
+
+    def test_clear_interference_history_only_deletes_current_project_scans(self):
+        connection = database.get_db_connection()
+        current_project_id = connection.execute(
+            "SELECT id FROM projects ORDER BY id LIMIT 1"
+        ).fetchone()["id"]
+        other_project_id = connection.execute(
+            "INSERT INTO projects (project_name) VALUES (?)",
+            ("Other project",),
+        ).lastrowid
+        scan_ids = []
+        for project_id in (current_project_id, other_project_id):
+            scan_id = connection.execute(
+                "INSERT INTO wifi_channel_scans "
+                "(project_id, network_count, analysis_json) VALUES (?, ?, ?)",
+                (project_id, 1, "{}"),
+            ).lastrowid
+            scan_ids.append(scan_id)
+            connection.execute(
+                "INSERT INTO wifi_channel_scan_networks "
+                "(scan_id, ssid, bssid, band) VALUES (?, ?, ?, ?)",
+                (scan_id, "Office", f"00:11:22:33:44:{project_id:02x}", "2.4 GHz"),
+            )
+        connection.commit()
+        connection.close()
+
+        response = self.client.delete("/api/wifi/interference/history")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["deleted_scans"], 1)
+        self.assertEqual(
+            self.client.get("/api/wifi/interference/history")
+            .get_json()["history"],
+            [],
+        )
+        connection = database.get_db_connection()
+        self.assertEqual(
+            connection.execute(
+                "SELECT COUNT(*) FROM wifi_channel_scans WHERE project_id = ?",
+                (other_project_id,),
+            ).fetchone()[0],
+            1,
+        )
+        self.assertEqual(
+            connection.execute(
+                "SELECT COUNT(*) FROM wifi_channel_scan_networks WHERE scan_id = ?",
+                (scan_ids[1],),
+            ).fetchone()[0],
+            1,
+        )
+        connection.close()
+
+    def test_existing_channel_scan_networks_get_current_flag_migration(self):
+        connection = database.get_db_connection()
+        project_id = connection.execute(
+            "SELECT id FROM projects ORDER BY id LIMIT 1"
+        ).fetchone()["id"]
+        scan_id = connection.execute(
+            "INSERT INTO wifi_channel_scans (project_id, analysis_json) "
+            "VALUES (?, ?)",
+            (project_id, "{}"),
+        ).lastrowid
+        connection.execute("DROP TABLE wifi_channel_scan_networks")
+        connection.execute("""
+            CREATE TABLE wifi_channel_scan_networks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                scan_id INTEGER NOT NULL,
+                ssid TEXT NOT NULL,
+                bssid TEXT NOT NULL,
+                signal_strength INTEGER,
+                channel INTEGER,
+                band TEXT NOT NULL,
+                frequency_mhz INTEGER,
+                FOREIGN KEY (scan_id) REFERENCES wifi_channel_scans(id)
+                    ON DELETE CASCADE
+            )
+        """)
+        connection.execute(
+            "INSERT INTO wifi_channel_scan_networks "
+            "(scan_id, ssid, bssid, band) VALUES (?, ?, ?, ?)",
+            (scan_id, "Office", "00:11:22:33:44:55", "2.4 GHz"),
+        )
+        connection.commit()
+        connection.close()
+
+        database.initialize_mapping_tables()
+
+        connection = database.get_db_connection()
+        migrated_network = connection.execute(
+            "SELECT is_current FROM wifi_channel_scan_networks WHERE scan_id = ?",
+            (scan_id,),
+        ).fetchone()
+        connection.close()
+        self.assertEqual(migrated_network["is_current"], 0)
+
+    def test_floor_management_and_per_floor_measurement_history(self):
+        self.create_survey()
+        connection = database.get_db_connection()
+        project_id = connection.execute(
+            "SELECT id FROM projects ORDER BY id LIMIT 1"
+        ).fetchone()["id"]
+        first_floor_id = connection.execute(
+            "SELECT id FROM floor_plans WHERE project_id = ? ORDER BY id LIMIT 1",
+            (project_id,),
+        ).fetchone()["id"]
+        second_floor_id = connection.execute(
+            "INSERT INTO floor_plans "
+            "(project_id, floor_name, filename) VALUES (?, ?, ?)",
+            (project_id, "Second Floor", "second-floor.png"),
+        ).lastrowid
+        Image.new("RGB", (300, 200), color="white").save(
+            os.path.join(wifi_app.app.config["UPLOAD_FOLDER"], "second-floor.png")
+        )
+        second_point_id = connection.execute(
+            "INSERT INTO map_points "
+            "(project_id, floor_plan_id, location_name, x_percent, y_percent) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (project_id, second_floor_id, "Upper Office", 50, 50),
+        ).lastrowid
+        connection.execute(
+            "INSERT INTO wifi_readings "
+            "(project_id, floor_plan_id, map_point_id, location_name, signal_strength) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (project_id, second_floor_id, second_point_id, "Upper Office", 55),
+        )
+        connection.execute(
+            "INSERT INTO diagnostic_tests "
+            "(project_id, floor_plan_id, map_point_id, test_type, test_status) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (project_id, second_floor_id, second_point_id, "DNS", "Success"),
+        )
+        connection.commit()
+        connection.close()
+
+        floors = self.client.get("/api/floors").get_json()["floors"]
+        self.assertEqual([floor["floor_name"] for floor in floors], [
+            "Floor", "Second Floor"
+        ])
+        self.assertEqual(
+            len(self.client.get(
+                f"/api/history?floor_id={first_floor_id}"
+            ).get_json()["readings"]),
+            3,
+        )
+        second_history = self.client.get(
+            f"/api/history?floor_id={second_floor_id}"
+        ).get_json()
+        self.assertEqual(len(second_history["readings"]), 1)
+        self.assertEqual(len(second_history["diagnostics"]), 1)
+        self.assertEqual(
+            self.client.get(
+                f"/api/diagnostics/history?floor_id={second_floor_id}"
+            ).get_json()["history"][0]["location_name"],
+            "Upper Office",
+        )
+
+        self.assertTrue(
+            self.client.get(
+                f"/api/heatmap?floor_id={first_floor_id}"
+            ).get_json()["success"]
+        )
+        insufficient_floor_heatmap = self.client.get(
+            f"/api/heatmap?floor_id={second_floor_id}"
+        )
+        self.assertEqual(insufficient_floor_heatmap.status_code, 400)
+        self.assertEqual(
+            self.client.get(
+                f"/api/dashboard/summary?floor_id={second_floor_id}"
+            ).get_json()["location_count"],
+            1,
+        )
+        self.assertTrue(
+            self.client.get(
+                f"/api/floorplan?floor_id={second_floor_id}"
+            ).get_json()["uploaded"]
+        )
+
+        created = self.client.post(
+            "/api/floors", json={"floor_name": "Attic"}
+        )
+        self.assertEqual(created.status_code, 201)
+        created_floor_id = created.get_json()["floor"]["id"]
+        renamed = self.client.patch(
+            f"/api/floors/{created_floor_id}",
+            json={"floor_name": "Storage"},
+        )
+        self.assertEqual(renamed.status_code, 200)
+        self.assertEqual(renamed.get_json()["floor_name"], "Storage")
+        self.assertEqual(
+            self.client.delete(f"/api/floors/{created_floor_id}").status_code,
+            200,
+        )
+
+    def test_floor_plan_upload_and_diagnostic_floor_association(self):
+        connection = database.get_db_connection()
+        project_id = connection.execute(
+            "SELECT id FROM projects ORDER BY id LIMIT 1"
+        ).fetchone()["id"]
+        connection.execute(
+            "INSERT INTO floor_plans "
+            "(project_id, floor_name, filename) VALUES (?, ?, ?)",
+            (project_id, "Ground", ""),
+        )
+        floor_id = connection.execute(
+            "SELECT id FROM floor_plans WHERE project_id = ?",
+            (project_id,),
+        ).fetchone()["id"]
+        connection.commit()
+        connection.close()
+
+        image_buffer = io.BytesIO()
+        Image.new("RGB", (200, 150), color="white").save(
+            image_buffer, format="PNG"
+        )
+        upload = self.client.post(
+            "/api/floorplan/upload",
+            data={
+                "floor_id": str(floor_id),
+                "floorplan": (io.BytesIO(image_buffer.getvalue()), "ground.png"),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(upload.status_code, 200)
+        self.assertEqual(upload.get_json()["floor_id"], floor_id)
+        self.assertTrue(
+            self.client.get(f"/api/floorplan?floor_id={floor_id}")
+            .get_json()["uploaded"]
+        )
+
+        new_floor_upload = self.client.post(
+            "/api/floorplan/upload",
+            data={
+                "floor_name": "Mezzanine",
+                "floorplan": (
+                    io.BytesIO(image_buffer.getvalue()),
+                    "mezzanine.png",
+                ),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(new_floor_upload.status_code, 200)
+        self.assertNotEqual(new_floor_upload.get_json()["floor_id"], floor_id)
+
+        connection = database.get_db_connection()
+        point_id = connection.execute(
+            "INSERT INTO map_points "
+            "(project_id, floor_plan_id, location_name, x_percent, y_percent) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (project_id, floor_id, "Lobby", 10, 10),
+        ).lastrowid
+        connection.commit()
+        connection.close()
+        successful_check = {
+            "test": "Internet",
+            "status": "Success",
+            "value": "Connected",
+            "details": "Available",
+        }
+        with patch.object(wifi_app, "check_internet", return_value=successful_check), \
+             patch.object(wifi_app, "measure_latency", return_value=successful_check), \
+             patch.object(wifi_app, "measure_packet_loss", return_value=successful_check), \
+             patch.object(wifi_app, "test_dns", return_value=successful_check):
+            response = self.client.post(
+                "/api/diagnostics/run",
+                json={"floor_id": floor_id, "map_point_id": point_id},
+            )
+        self.assertEqual(response.status_code, 200)
+        diagnostics = self.client.get(
+            f"/api/diagnostics/history?floor_id={floor_id}"
+        ).get_json()["history"]
+        self.assertEqual(len(diagnostics), 4)
+        self.assertTrue(all(row["location_name"] == "Lobby" for row in diagnostics))
 
 
 if __name__ == "__main__":
