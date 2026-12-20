@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+
+{% block title %}Virtual Router Simulator | WiFiSense{% endblock %}
+{% block page_heading %}Virtual Router Simulator{% endblock %}
+
+{% block content %}
+<div class="page-intro">
+    <div>
+        <h1>Virtual Router Placement Simulator</h1>
+        <p>Compare estimated coverage at different router positions on each floor.</p>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="simulator-controls">
+        <div class="floor-selector">
+            <label for="simulatorFloorSelect">Building floor</label>
+            <select id="simulatorFloorSelect" class="form-control"></select>
+        </div>
+        <label class="simulator-objective">
+            Coverage objective
+            <select id="simulatorObjective" class="form-control">
+                <option value="average">Maximize average coverage</option>
+                <option value="weak_areas">Prioritize weak areas</option>
+            </select>
+        </label>
+        <label class="simulator-objective">
+            Signal loss per wall crossing (percentage points)
+            <input id="wallAttenuation" class="form-control" type="number"
+                   min="0" max="50" step="1" value="10">
+        </label>
+    </div>
+
+    <div class="simulator-actions">
+        <button class="cancel-button" id="markCurrentRouterBtn" type="button" disabled>
+            <i class="fa-solid fa-location-crosshairs"></i>
+            Mark Current Router
+        </button>
+        <button class="cancel-button" id="saveCurrentRouterBtn" type="button" hidden>
+            Save Current Position
+        </button>
+        <button class="cancel-button" id="drawWallBtn" type="button" disabled>
+            <i class="fa-solid fa-grip-lines"></i>
+            Draw Wall
+        </button>
+        <button class="cancel-button" id="clearWallsBtn" type="button" disabled>
+            Clear Walls
+        </button>
+        <button class="scan-button" id="findBestPositionBtn" type="button" disabled>
+            <i class="fa-solid fa-bullseye"></i>
+            Find Best Position
+        </button>
+        <button class="scan-button" id="simulatePositionBtn" type="button" disabled>
+            <i class="fa-solid fa-play"></i>
+            Simulate Position
+        </button>
+    </div>
+
+    <p id="simulatorMessage" class="scan-message" role="status">
+        Select a floor with an uploaded floor plan to begin.
+    </p>
+</div>
+
+<div id="simulatorEmpty" class="panel empty-state">
+    <i class="fa-solid fa-map-location-dot"></i>
+    <h3 id="simulatorEmptyTitle">No Floor Plan Available</h3>
+    <p id="simulatorEmptyMessage">
+        Upload a floor plan from Coverage Mapping to simulate router placement.
+    </p>
+</div>
+
+<section id="simulatorWorkspace" hidden>
+    <div class="recommendation-summary simulator-score-summary">
+        <div class="recommendation-metric">
+            <span>Current position estimate</span>
+            <strong id="currentSimulationScore">--</strong>
+        </div>
+        <div class="recommendation-metric">
+            <span>Virtual position estimate</span>
+            <strong id="candidateSimulationScore">--</strong>
+        </div>
+        <div class="recommendation-metric">
+            <span>Estimated change</span>
+            <strong id="simulationScoreChange">--</strong>
+        </div>
+        <div class="recommendation-metric">
+            <span>Selected floor</span>
+            <strong id="simulatorFloorName">--</strong>
+        </div>
+    </div>
+
+    <div class="simulator-map-grid">
+        <div class="panel simulator-map-panel">
+            <div class="panel-header">
+                <div>
+                    <h3>Current Router Coverage</h3>
+                    <p class="small-label">Estimated heatmap using the saved router position.</p>
+                </div>
+            </div>
+            <div class="simulator-map-wrapper" id="currentSimulationMap">
+                <img id="currentSimulationImage" alt="Floor plan with simulated current router coverage">
+                <canvas class="simulator-heatmap" id="currentSimulationHeatmap"></canvas>
+                <svg class="simulator-walls" id="currentSimulationWalls"
+                     viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+                <div class="simulator-markers" id="currentSimulationMarkers"></div>
+            </div>
+        </div>
+
+        <div class="panel simulator-map-panel">
+            <div class="panel-header">
+                <div>
+                    <h3>Virtual Router Coverage</h3>
+                    <p class="small-label">Drag the blue marker or click the plan to try another position.</p>
+                </div>
+            </div>
+            <div class="simulator-map-wrapper candidate-map" id="candidateSimulationMap">
+                <img id="candidateSimulationImage" alt="Floor plan with simulated candidate router coverage">
+                <canvas class="simulator-heatmap" id="candidateSimulationHeatmap"></canvas>
+                <svg class="simulator-walls" id="candidateSimulationWalls"
+                     viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+                <div class="simulator-markers" id="candidateSimulationMarkers"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="recommendation-legend simulator-legend">
+            <span><i class="legend-dot measured-dot"></i> Actual Wi-Fi measurement</span>
+            <span><i class="legend-dot router-dot"></i> Current router</span>
+            <span><i class="legend-dot relocation-dot"></i> Virtual router position</span>
+            <span><i class="simulator-heat-key"></i> Estimated coverage (red weak → green strong)</span>
+            <span><i class="simulator-wall-key"></i> User-drawn wall/obstacle</span>
+        </div>
+        <p class="model-disclaimer" id="simulatorModelNote">
+            Simulated coverage is an estimate, not a measured heatmap.
+        </p>
+        <p class="small-label" id="simulatorBestPosition"></p>
+    </div>
+</section>
+
+<script src="{{ url_for('static', filename='js/router_simulator.js') }}"></script>
+{% endblock %}

@@ -54,6 +54,12 @@
                 <span>Router Placement</span>
             </a>
 
+            <a href="{{ url_for('router_simulator') }}"
+               class="{% if request.endpoint == 'router_simulator' %}active{% endif %}">
+                <i class="fa-solid fa-map-location-dot"></i>
+                <span>Placement Simulator</span>
+            </a>
+
             <a href="{{ url_for('diagnostics') }}"
                class="{% if request.endpoint == 'diagnostics' %}active{% endif %}">
                 <i class="fa-solid fa-stethoscope"></i>
@@ -76,6 +82,12 @@
                class="{% if request.endpoint == 'history' %}active{% endif %}">
                 <i class="fa-solid fa-clock-rotate-left"></i>
                 <span>History</span>
+            </a>
+
+            <a href="{{ url_for('performance_comparison') }}"
+               class="{% if request.endpoint == 'performance_comparison' %}active{% endif %}">
+                <i class="fa-solid fa-chart-line"></i>
+                <span>Performance Comparison</span>
             </a>
 
             <a href="{{ url_for('reports') }}"

@@ -192,6 +192,10 @@ class RouterRecommendationApiTests(unittest.TestCase):
             "/static/js/channel_analyzer.js",
             "/coverage-mapping",
             "/router-recommendation",
+            "/router-simulator",
+            "/static/js/router_simulator.js",
+            "/performance-comparison",
+            "/static/js/performance_comparison.js",
             "/diagnostics",
             "/diagnosis",
             "/history",
@@ -208,6 +212,7 @@ class RouterRecommendationApiTests(unittest.TestCase):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
+                response.close()
         floorplan = self.client.get("/api/floorplan").get_json()
         self.assertEqual(floorplan["width"], 300)
         self.assertEqual(floorplan["height"], 200)
@@ -220,6 +225,13 @@ class RouterRecommendationApiTests(unittest.TestCase):
             "channel": 1,
             "band": "2.4 GHz",
             "frequency_mhz": 2412,
+        }, {
+            "ssid": "Neighbor",
+            "bssid": "00:11:22:33:44:66",
+            "signal_strength": 63,
+            "channel": 6,
+            "band": "2.4 GHz",
+            "frequency_mhz": 2437,
         }]
         current_network = {
             "success": True,
@@ -238,15 +250,17 @@ class RouterRecommendationApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         result = response.get_json()
-        self.assertEqual(result["analysis"]["network_count"], 1)
+        self.assertEqual(result["analysis"]["network_count"], 2)
         self.assertTrue(result["networks"][0]["is_current"])
+        self.assertEqual(result["networks"][1]["ssid"], "Neighbor")
         self.assertGreater(len(result["analysis"]["recommendations"]), 0)
 
         history = self.client.get(
             "/api/wifi/interference/history"
         ).get_json()["history"]
         self.assertEqual(len(history), 1)
-        self.assertEqual(history[0]["network_count"], 1)
+        self.assertEqual(history[0]["network_count"], 2)
+        self.assertEqual(len(history[0]["networks"]), 2)
         self.assertEqual(history[0]["networks"][0]["ssid"], "Office")
         self.assertEqual(history[0]["analysis"]["current_network"]["channel"], 1)
 

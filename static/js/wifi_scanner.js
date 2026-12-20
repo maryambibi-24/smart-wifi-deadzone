@@ -47,6 +47,7 @@ async function scanWifi() {
         console.error("Wi-Fi scan failed:", error);
     } finally {
         button.disabled = false;
-        button.innerHTML = '<i class="fa-solid fa-rotate"></i> Scan Wi-Fi';
+        button.innerHTML =
+            '<i class="fa-solid fa-rotate"></i> Scan Connected Wi-Fi';
     }
 }

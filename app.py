@@ -1,6 +1,7 @@
 import os
 import json
 import math
+import sqlite3
 import uuid
 
 from flask import (
@@ -27,15 +28,21 @@ from modules.heatmap_generator import (
     get_signal_category
 )
 from modules.network_diagnostics import (
+    check_gateway,
     check_internet,
     measure_latency,
     measure_packet_loss,
     test_dns,
 )
+from modules.performance_comparison import (
+    build_performance_snapshot,
+    compare_performance_snapshots,
+)
 from modules.router_recommendations import (
     RecommendationError,
     recommend_positions,
 )
+from modules.router_simulator import SimulationError, simulate_coverage
 app = Flask(__name__)
 # PHASE 4: FLOOR PLAN UPLOAD CONFIGURATION
 
@@ -382,6 +389,10 @@ def manage_floor(floor_id):
             (floor_id,),
         )
         connection.execute(
+            "DELETE FROM network_performance_comparisons WHERE floor_plan_id = ?",
+            (floor_id,),
+        )
+        connection.execute(
             "DELETE FROM floor_plans WHERE id = ?", (floor_id,)
         )
         connection.commit()
@@ -416,6 +427,16 @@ def coverage_mapping():
 @app.route("/router-recommendation")
 def router_recommendation():
     return render_template("router_recommendation.html")
+
+
+@app.route("/performance-comparison")
+def performance_comparison():
+    return render_template("performance_comparison.html")
+
+
+@app.route("/router-simulator")
+def router_simulator():
+    return render_template("router_simulator.html")
 
 
 # Network Diagnostics
@@ -615,6 +636,263 @@ def run_diagnostics():
     except Exception as error:
         connection.rollback()
         return jsonify({"success": False, "message": str(error)}), 500
+    finally:
+        connection.close()
+
+
+def collect_performance_snapshot():
+    wifi_scan = scan_wifi()
+    diagnostics = {
+        "gateway": check_gateway(),
+        "internet": check_internet(),
+        "latency": measure_latency(),
+        "packet_loss": measure_packet_loss(),
+        "dns": test_dns(),
+    }
+    return build_performance_snapshot(wifi_scan, diagnostics)
+
+
+def load_performance_snapshot(connection, comparison_id, phase):
+    row = connection.execute(
+        "SELECT id, phase, signal_strength, average_latency_ms, "
+        "packet_loss_percent, gateway_connected, internet_connected, "
+        "dns_status, details_json, captured_at "
+        "FROM network_performance_snapshots "
+        "WHERE comparison_id = ? AND phase = ?",
+        (comparison_id, phase),
+    ).fetchone()
+    if not row:
+        return None
+
+    snapshot = dict(row)
+    snapshot["gateway_connected"] = (
+        None if snapshot["gateway_connected"] is None
+        else bool(snapshot["gateway_connected"])
+    )
+    snapshot["internet_connected"] = (
+        None if snapshot["internet_connected"] is None
+        else bool(snapshot["internet_connected"])
+    )
+    snapshot["details"] = json.loads(snapshot.pop("details_json"))
+    return snapshot
+
+
+def load_performance_comparison(connection, project_id, comparison_id):
+    comparison = connection.execute(
+        "SELECT c.id, c.floor_plan_id, c.title, c.created_at, fp.floor_name "
+        "FROM network_performance_comparisons c "
+        "JOIN floor_plans fp ON fp.id = c.floor_plan_id "
+        "WHERE c.id = ? AND c.project_id = ?",
+        (comparison_id, project_id),
+    ).fetchone()
+    if not comparison:
+        return None
+
+    baseline = load_performance_snapshot(connection, comparison_id, "baseline")
+    after = load_performance_snapshot(connection, comparison_id, "after")
+    return {
+        "id": comparison["id"],
+        "floor_id": comparison["floor_plan_id"],
+        "floor_name": comparison["floor_name"],
+        "title": comparison["title"],
+        "created_at": comparison["created_at"],
+        "baseline": baseline,
+        "after": after,
+        "differences": (
+            compare_performance_snapshots(baseline, after)
+            if baseline and after else None
+        ),
+    }
+
+
+def insert_performance_snapshot(connection, comparison_id, phase, snapshot):
+    connection.execute(
+        "INSERT INTO network_performance_snapshots ("
+        "comparison_id, phase, signal_strength, average_latency_ms, "
+        "packet_loss_percent, gateway_connected, internet_connected, "
+        "dns_status, details_json"
+        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            comparison_id,
+            phase,
+            snapshot["signal_strength"],
+            snapshot["average_latency_ms"],
+            snapshot["packet_loss_percent"],
+            (
+                None if snapshot["gateway_connected"] is None
+                else int(snapshot["gateway_connected"])
+            ),
+            (
+                None if snapshot["internet_connected"] is None
+                else int(snapshot["internet_connected"])
+            ),
+            snapshot["dns_status"],
+            json.dumps(snapshot["details"], ensure_ascii=False, allow_nan=False),
+        ),
+    )
+
+
+@app.route("/api/performance-comparisons/baseline", methods=["POST"])
+def save_performance_baseline():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "message": "A JSON object is required.",
+        }), 400
+
+    title = data.get("title", "")
+    if not isinstance(title, str) or len(title.strip()) > 100:
+        return jsonify({
+            "success": False,
+            "message": "Comparison name must be 100 characters or fewer.",
+        }), 400
+
+    project_id = get_or_create_project()
+    connection = get_db_connection()
+    try:
+        try:
+            floor_id = resolve_floor_id(
+                connection, project_id, data.get("floor_id")
+            )
+        except ValueError as error:
+            return jsonify({"success": False, "message": str(error)}), 400
+        if floor_id is None:
+            return jsonify({
+                "success": False,
+                "message": "Create a floor before saving a performance baseline.",
+            }), 400
+        floor = connection.execute(
+            "SELECT floor_name FROM floor_plans "
+            "WHERE id = ? AND project_id = ?",
+            (floor_id, project_id),
+        ).fetchone()
+        if not floor:
+            return jsonify({
+                "success": False,
+                "message": "Selected floor was not found in this project.",
+            }), 404
+
+        snapshot = collect_performance_snapshot()
+        comparison_title = title.strip() or (
+            f"{floor['floor_name']} performance comparison"
+        )
+        cursor = connection.execute(
+            "INSERT INTO network_performance_comparisons "
+            "(project_id, floor_plan_id, title) VALUES (?, ?, ?)",
+            (project_id, floor_id, comparison_title),
+        )
+        comparison_id = cursor.lastrowid
+        insert_performance_snapshot(
+            connection, comparison_id, "baseline", snapshot
+        )
+        connection.commit()
+        return jsonify({
+            "success": True,
+            "comparison": load_performance_comparison(
+                connection, project_id, comparison_id
+            ),
+            "message": "Baseline measurements saved.",
+        }), 201
+    except Exception as error:
+        connection.rollback()
+        return jsonify({
+            "success": False,
+            "message": f"Unable to save performance baseline: {error}",
+        }), 500
+    finally:
+        connection.close()
+
+
+@app.route(
+    "/api/performance-comparisons/<int:comparison_id>/after",
+    methods=["POST"],
+)
+def save_performance_after(comparison_id):
+    project_id = get_or_create_project()
+    connection = get_db_connection()
+    try:
+        comparison = connection.execute(
+            "SELECT id FROM network_performance_comparisons "
+            "WHERE id = ? AND project_id = ?",
+            (comparison_id, project_id),
+        ).fetchone()
+        if not comparison:
+            return jsonify({
+                "success": False,
+                "message": "Performance comparison was not found.",
+            }), 404
+        existing_after = connection.execute(
+            "SELECT 1 FROM network_performance_snapshots "
+            "WHERE comparison_id = ? AND phase = 'after'",
+            (comparison_id,),
+        ).fetchone()
+        if existing_after:
+            return jsonify({
+                "success": False,
+                "message": "An after-improvement scan is already saved for this comparison.",
+            }), 409
+
+        snapshot = collect_performance_snapshot()
+        insert_performance_snapshot(
+            connection, comparison_id, "after", snapshot
+        )
+        connection.commit()
+        return jsonify({
+            "success": True,
+            "comparison": load_performance_comparison(
+                connection, project_id, comparison_id
+            ),
+            "message": "After-improvement measurements saved.",
+        })
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        return jsonify({
+            "success": False,
+            "message": "An after-improvement scan is already saved for this comparison.",
+        }), 409
+    except Exception as error:
+        connection.rollback()
+        return jsonify({
+            "success": False,
+            "message": f"Unable to save after-improvement measurements: {error}",
+        }), 500
+    finally:
+        connection.close()
+
+
+@app.route("/api/performance-comparisons")
+def performance_comparison_history():
+    project_id = get_or_create_project()
+    connection = get_db_connection()
+    try:
+        requested_floor_id = request.args.get("floor_id")
+        try:
+            floor_id = (
+                resolve_floor_id(connection, project_id, requested_floor_id)
+                if requested_floor_id not in (None, "")
+                else None
+            )
+        except ValueError as error:
+            return jsonify({"success": False, "message": str(error)}), 400
+
+        query = (
+            "SELECT id FROM network_performance_comparisons "
+            "WHERE project_id = ?"
+        )
+        parameters = [project_id]
+        if floor_id is not None:
+            query += " AND floor_plan_id = ?"
+            parameters.append(floor_id)
+        query += " ORDER BY id DESC LIMIT 50"
+        rows = connection.execute(query, parameters).fetchall()
+        history = [
+            load_performance_comparison(
+                connection, project_id, row["id"]
+            )
+            for row in rows
+        ]
+        return jsonify({"success": True, "comparisons": history})
     finally:
         connection.close()
 
@@ -1078,14 +1356,20 @@ def get_floorplan():
     })
 
 
-def get_router_recommendation_context(connection, project_id):
-    floor_plan = connection.execute("""
-        SELECT id, filename
-        FROM floor_plans
-        WHERE project_id = ?
-        ORDER BY id DESC
-        LIMIT 1
-    """, (project_id,)).fetchone()
+def get_router_recommendation_context(
+    connection, project_id, requested_floor_id=None
+):
+    try:
+        floor_plan_id = resolve_floor_id(
+            connection, project_id, requested_floor_id
+        )
+    except ValueError as error:
+        raise RecommendationError(str(error)) from error
+    floor_plan = connection.execute(
+        "SELECT id, floor_name, filename FROM floor_plans "
+        "WHERE id = ? AND project_id = ?",
+        (floor_plan_id, project_id),
+    ).fetchone() if floor_plan_id else None
     if not floor_plan:
         raise RecommendationError("Upload a floor plan before requesting recommendations.")
 
@@ -1138,6 +1422,7 @@ def get_router_recommendation_context(connection, project_id):
 
     return {
         "floor_plan_id": floor_plan["id"],
+        "floor_name": floor_plan["floor_name"],
         "filename": floor_plan["filename"],
         "width": width,
         "height": height,
@@ -1208,7 +1493,9 @@ def calculate_router_recommendation(mode):
     connection = get_db_connection()
     try:
         project_id = get_or_create_project()
-        context = get_router_recommendation_context(connection, project_id)
+        context = get_router_recommendation_context(
+            connection, project_id, data.get("floor_id")
+        )
         points = select_recommendation_points(
             connection,
             context,
@@ -1272,7 +1559,9 @@ def save_router_position():
     project_id = get_or_create_project()
     connection = get_db_connection()
     try:
-        context = get_router_recommendation_context(connection, project_id)
+        context = get_router_recommendation_context(
+            connection, project_id, data.get("floor_id")
+        )
         connection.execute("""
             INSERT INTO router_positions
                 (floor_plan_id, project_id, x_percent, y_percent, updated_at)
@@ -1292,6 +1581,7 @@ def save_router_position():
         return jsonify({
             "success": True,
             "message": "Current router position saved.",
+            "floor_id": context["floor_plan_id"],
             "router_position": {"x_percent": x, "y_percent": y},
         })
     except RecommendationError as error:
@@ -1301,6 +1591,49 @@ def save_router_position():
         return jsonify({
             "success": False,
             "message": f"Unable to save router position: {error}",
+        }), 500
+    finally:
+        connection.close()
+
+
+@app.route("/api/router-simulator/simulate", methods=["POST"])
+def run_router_simulation():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "message": "A JSON object is required.",
+        }), 400
+
+    connection = get_db_connection()
+    try:
+        project_id = get_or_create_project()
+        context = get_router_recommendation_context(
+            connection, project_id, data.get("floor_id")
+        )
+        result = simulate_coverage(
+            points=context["points"],
+            current_position=context["router_position"],
+            candidate_position=data.get("candidate_position"),
+            width=context["width"],
+            height=context["height"],
+            objective=data.get("objective", "average"),
+            walls=data.get("walls"),
+            wall_attenuation=data.get("wall_attenuation", 10),
+            find_best=data.get("find_best", False),
+        )
+        result.update({
+            "success": True,
+            "floor_id": context["floor_plan_id"],
+            "floor_name": context["floor_name"],
+        })
+        return jsonify(result)
+    except (RecommendationError, SimulationError) as error:
+        return jsonify({"success": False, "message": str(error)}), 400
+    except Exception as error:
+        return jsonify({
+            "success": False,
+            "message": f"Unable to simulate router coverage: {error}",
         }), 500
     finally:
         connection.close()
@@ -1370,7 +1703,9 @@ def save_router_recommendation():
     project_id = get_or_create_project()
     connection = get_db_connection()
     try:
-        context = get_router_recommendation_context(connection, project_id)
+        context = get_router_recommendation_context(
+            connection, project_id, data.get("floor_id")
+        )
         cursor = connection.execute("""
             INSERT INTO router_recommendations (
                 project_id, floor_plan_id, recommendation_type,
@@ -1410,15 +1745,27 @@ def router_recommendation_history():
     project_id = get_or_create_project()
     connection = get_db_connection()
     try:
+        requested_floor_id = request.args.get("floor_id")
+        try:
+            floor_id = (
+                resolve_floor_id(connection, project_id, requested_floor_id)
+                if requested_floor_id not in (None, "")
+                else None
+            )
+        except ValueError as error:
+            return jsonify({"success": False, "message": str(error)}), 400
+        floor_filter = "AND floor_plan_id = ?" if floor_id else ""
+        parameters = (project_id, floor_id) if floor_id else (project_id,)
         rows = connection.execute("""
             SELECT id, floor_plan_id, recommendation_type,
                 recommended_x_percent, recommended_y_percent,
                 coverage_score, details, created_at
             FROM router_recommendations
             WHERE project_id = ?
+        """ + floor_filter + """
             ORDER BY id DESC
             LIMIT 50
-        """, (project_id,)).fetchall()
+        """, parameters).fetchall()
         return jsonify({
             "success": True,
             "history": [dict(row) for row in rows],

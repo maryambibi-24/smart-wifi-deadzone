@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block title %}Performance Comparison | WiFiSense{% endblock %}
+{% block page_heading %}Performance Comparison{% endblock %}
+
+{% block content %}
+<div class="page-intro">
+    <div>
+        <h1>Before-and-After Performance</h1>
+        <p>Save a baseline, make a network change, then scan again to measure the difference.</p>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="performance-capture-controls">
+        <label class="performance-field">
+            Building floor
+            <select id="comparisonFloorSelect" class="form-control"></select>
+        </label>
+        <label class="performance-field performance-title-field">
+            Comparison name (optional)
+            <input id="comparisonTitle" class="form-control" type="text"
+                   maxlength="100" placeholder="For example: Router moved upstairs">
+        </label>
+        <button class="scan-button" id="saveBaselineBtn" type="button" disabled>
+            <i class="fa-solid fa-flag"></i>
+            Capture Baseline
+        </button>
+    </div>
+    <p id="comparisonMessage" class="scan-message" role="status">
+        Choose a floor, then capture the network's current performance as a baseline.
+    </p>
+    <p class="small-label">
+        Each capture scans Wi-Fi signal and runs gateway, internet, latency, packet-loss, and DNS checks.
+        After changing your router or network, capture an after-improvement scan for the saved baseline.
+    </p>
+</div>
+
+<section class="panel" id="comparisonDetails" hidden>
+    <div class="panel-header">
+        <div>
+            <h3 id="comparisonHeading">Comparison Results</h3>
+            <p class="small-label" id="comparisonTimestamps"></p>
+        </div>
+        <span class="connection-badge" id="comparisonStatus"></span>
+    </div>
+    <div id="comparisonMetrics" class="performance-metrics"></div>
+    <div class="performance-chart-section" id="performanceChartSection" hidden>
+        <h4>Relative improvement (positive is better)</h4>
+        <canvas id="performanceComparisonChart"
+                aria-label="Before and after network performance improvements"></canvas>
+    </div>
+    <p id="comparisonDisclaimer" class="model-disclaimer">
+        Measurements are separate network scans. Changes in Wi-Fi conditions during testing may affect results.
+    </p>
+</section>
+
+<div class="panel">
+    <div class="panel-header">
+        <div>
+            <h3>Comparison History</h3>
+            <p class="small-label">Each baseline can have one after-improvement scan.</p>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="mapping-table">
+            <thead>
+                <tr>
+                    <th>Comparison</th>
+                    <th>Baseline captured</th>
+                    <th>After captured</th>
+                    <th>Signal change</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="comparisonHistory">
+                <tr><td colspan="6">Loading comparison history...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/performance_comparison.js') }}"></script>
+{% endblock %}

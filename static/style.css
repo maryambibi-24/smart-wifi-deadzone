@@ -200,6 +200,12 @@ a {
     font-size: 13px;
 }
 
+.scan-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
 .date-label {
     background: white;
     border: 1px solid #e2e8f0;
@@ -663,6 +669,10 @@ a {
     .scan-button {
         width: 100%;
     }
+
+    .scan-actions {
+        width: 100%;
+    }
 }
 
 /* PHASE 4 - FLOOR PLAN MAPPING */
@@ -986,6 +996,307 @@ a {
 
 .recommendation-map-wrapper img {
     pointer-events: none;
+}
+
+.simulator-controls {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 18px;
+}
+
+.simulator-controls .floor-selector {
+    flex: 1 1 220px;
+}
+
+.simulator-objective {
+    display: grid;
+    gap: 7px;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+    min-width: 190px;
+}
+
+.simulator-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.simulator-actions .selected {
+    border-color: #0284c7;
+    color: #0369a1;
+    background: #eff6ff;
+}
+
+.simulator-map-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.simulator-map-panel {
+    min-width: 0;
+}
+
+.simulator-map-wrapper {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #f8fafc;
+}
+
+.simulator-map-wrapper img {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+    pointer-events: none;
+}
+
+.candidate-map {
+    touch-action: none;
+    cursor: crosshair;
+}
+
+.simulator-heatmap,
+.simulator-walls,
+.simulator-markers {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.simulator-heatmap,
+.simulator-walls,
+.simulator-markers {
+    pointer-events: none;
+}
+
+.sim-wall-line {
+    stroke: #0f172a;
+    stroke-width: 1.6;
+    stroke-dasharray: 2 1;
+    vector-effect: non-scaling-stroke;
+}
+
+.simulator-markers span {
+    position: absolute;
+    z-index: 3;
+    display: block;
+    width: 13px;
+    height: 13px;
+    transform: translate(-50%, -50%);
+    border: 2px solid white;
+    border-radius: 50%;
+    box-shadow: 0 1px 5px rgba(15, 23, 42, 0.6);
+}
+
+.simulator-markers .sim-measured-marker {
+    width: 9px;
+    height: 9px;
+    background: #dc2626;
+}
+
+.simulator-markers .sim-current-marker {
+    width: 19px;
+    height: 19px;
+    background: #7c3aed;
+}
+
+.simulator-markers .sim-current-marker.pending {
+    outline: 2px dashed #7c3aed;
+    background: #c4b5fd;
+}
+
+.simulator-markers .sim-candidate-marker {
+    width: 21px;
+    height: 21px;
+    background: #0284c7;
+    box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.25);
+}
+
+.simulator-markers .sim-candidate-marker.best {
+    background: #16a34a;
+    box-shadow: 0 0 0 5px rgba(22, 163, 74, 0.3);
+}
+
+.simulator-score-summary {
+    margin-bottom: 18px;
+}
+
+.simulator-legend {
+    margin-top: 0;
+}
+
+.simulator-heat-key {
+    display: inline-block;
+    width: 28px;
+    height: 10px;
+    border-radius: 5px;
+    background: linear-gradient(90deg, #ef4444, #eab308, #16a34a);
+}
+
+.simulator-wall-key {
+    display: inline-block;
+    width: 25px;
+    border-top: 2px dashed #0f172a;
+}
+
+@media (max-width: 900px) {
+    .simulator-map-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.simulator-controls .form-control {
+    min-width: 0;
+}
+
+.performance-capture-controls {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 15px;
+}
+
+.performance-field {
+    display: grid;
+    gap: 7px;
+    min-width: 210px;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.performance-title-field {
+    flex: 1 1 260px;
+}
+
+.performance-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.performance-metric-card {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #94a3b8;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.performance-metric-card h4 {
+    margin: 0;
+    color: #334155;
+    font-size: 13px;
+}
+
+.performance-metric-card strong {
+    color: #0f172a;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.performance-values,
+.performance-status-label {
+    margin: 0;
+    color: #64748b;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.performance-status-label {
+    text-transform: capitalize;
+}
+
+.performance-status-improved {
+    border-left-color: #16a34a;
+}
+
+.performance-status-worsened {
+    border-left-color: #dc2626;
+}
+
+.performance-status-unchanged {
+    border-left-color: #64748b;
+}
+
+.performance-status-unavailable,
+.performance-status-pending,
+.performance-status-baseline-only,
+.performance-status-insufficient-data {
+    border-left-color: #f59e0b;
+}
+
+.performance-status-mixed,
+.performance-status-changed {
+    border-left-color: #7c3aed;
+}
+
+.performance-status-improved.connection-badge {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.performance-status-worsened.connection-badge {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.performance-status-mixed.connection-badge,
+.performance-status-changed.connection-badge {
+    background: #ede9fe;
+    color: #5b21b6;
+}
+
+.performance-chart-section {
+    margin-top: 20px;
+}
+
+.performance-chart-section h4 {
+    margin-bottom: 8px;
+}
+
+.performance-chart-section canvas {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+}
+
+.performance-history-action {
+    margin: 2px 5px 2px 0;
+    white-space: nowrap;
+}
+
+@media (max-width: 800px) {
+    .performance-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    .performance-metrics {
+        grid-template-columns: 1fr;
+    }
+
+    .performance-field {
+        width: 100%;
+    }
+
+    .performance-capture-controls > button {
+        width: 100%;
+    }
 }
 
 .recommendation-marker {

@@ -52,3 +52,38 @@ CREATE TABLE IF NOT EXISTS wifi_channel_scan_networks (
     FOREIGN KEY (scan_id) REFERENCES wifi_channel_scans(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS network_performance_comparisons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL,
+    floor_plan_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (project_id) REFERENCES projects(id),
+    FOREIGN KEY (floor_plan_id) REFERENCES floor_plans(id)
+);
+
+CREATE TABLE IF NOT EXISTS network_performance_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    comparison_id INTEGER NOT NULL,
+    phase TEXT NOT NULL CHECK (phase IN ('baseline', 'after')),
+    signal_strength REAL,
+    average_latency_ms REAL,
+    packet_loss_percent REAL,
+    gateway_connected INTEGER
+        CHECK (gateway_connected IS NULL OR gateway_connected IN (0, 1)),
+    internet_connected INTEGER
+        CHECK (internet_connected IS NULL OR internet_connected IN (0, 1)),
+    dns_status TEXT,
+    details_json TEXT NOT NULL DEFAULT '{}',
+    captured_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (comparison_id, phase),
+    FOREIGN KEY (comparison_id)
+        REFERENCES network_performance_comparisons(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_performance_comparisons_floor
+ON network_performance_comparisons(project_id, floor_plan_id, id);
+
+CREATE INDEX IF NOT EXISTS idx_performance_snapshots_comparison
+ON network_performance_snapshots(comparison_id, phase);
+

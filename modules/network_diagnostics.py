@@ -47,6 +47,89 @@ def check_internet():
         }
 
 
+def get_default_gateway():
+    if platform.system().lower() == "windows":
+        command = ["route", "print", "-4"]
+        gateway_pattern = re.compile(
+            r"^\s*0\.0\.0\.0\s+0\.0\.0\.0\s+"
+            r"((?:\d{1,3}\.){3}\d{1,3})\s+",
+            re.MULTILINE,
+        )
+    else:
+        command = ["ip", "route", "show", "default"]
+        gateway_pattern = re.compile(
+            r"^\s*default\s+via\s+"
+            r"((?:\d{1,3}\.){3}\d{1,3})\b",
+            re.MULTILINE,
+        )
+
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+
+    if result.returncode != 0:
+        return None
+    match = gateway_pattern.search(result.stdout)
+    return match.group(1) if match else None
+
+
+def _packet_loss_from_output(output):
+    windows = re.search(
+        r"Lost\s*=\s*\d+\s*\((\d+(?:\.\d+)?)%\s*loss\)",
+        output,
+        re.I,
+    )
+    linux = re.search(r"([\d.]+)%\s*packet loss", output, re.I)
+    if windows:
+        return float(windows.group(1))
+    if linux:
+        return float(linux.group(1))
+    return None
+
+
+def check_gateway():
+    gateway = get_default_gateway()
+    if not gateway:
+        return {
+            "test": "Gateway",
+            "status": "Unknown",
+            "value": "Unavailable",
+            "details": "A default gateway could not be identified.",
+            "connected": None,
+        }
+
+    packet_loss = _packet_loss_from_output(run_ping(gateway, count=3))
+    if packet_loss is None:
+        return {
+            "test": "Gateway",
+            "status": "Unknown",
+            "value": gateway,
+            "details": "Gateway reachability could not be determined.",
+            "connected": None,
+        }
+
+    connected = packet_loss < 100
+    return {
+        "test": "Gateway",
+        "status": "Success" if connected else "Failed",
+        "value": gateway,
+        "details": (
+            f"Gateway responded with {packet_loss:.1f}% packet loss."
+            if connected
+            else "No ping response was received from the default gateway."
+        ),
+        "connected": connected,
+    }
+
+
 def measure_latency():
     output = run_ping()
     windows = re.search(r"Average\s*=\s*(\d+)\s*ms", output, re.I)
@@ -74,18 +157,8 @@ def measure_latency():
 
 def measure_packet_loss():
     output = run_ping()
-    windows = re.search(
-        r"Lost\s*=\s*\d+\s*\((\d+(?:\.\d+)?)%\s*loss\)",
-        output,
-        re.I,
-    )
-    linux = re.search(r"([\d.]+)%\s*packet loss", output, re.I)
-
-    if windows:
-        loss = float(windows.group(1))
-    elif linux:
-        loss = float(linux.group(1))
-    else:
+    loss = _packet_loss_from_output(output)
+    if loss is None:
         return {
             "test": "Packet Loss",
             "status": "Failed",

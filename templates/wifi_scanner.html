@@ -10,13 +10,20 @@
 <div class="page-intro">
     <div>
         <h1>Wireless Network Scanner</h1>
-        <p>Monitor your connected wireless network and signal information.</p>
+        <p>Scan your connected network or nearby access points using the separate scan actions.</p>
     </div>
 
-    <button class="scan-button" id="scanBtn" onclick="scanWifi()">
-        <i class="fa-solid fa-rotate"></i>
-        Scan Wi-Fi
-    </button>
+    <div class="scan-actions">
+        <button class="scan-button" id="scanBtn" onclick="scanWifi()">
+            <i class="fa-solid fa-rotate"></i>
+            Scan Connected Wi-Fi
+        </button>
+        <button class="scan-button" id="nearbyScanBtn" type="button"
+                onclick="scanNearbyNetworks()">
+            <i class="fa-solid fa-tower-broadcast"></i>
+            Scan Nearby Networks
+        </button>
+    </div>
 </div>
 
 
@@ -171,14 +178,9 @@
         <div>
             <h3>Nearby Wi-Fi & Channel Analyzer</h3>
             <p class="small-label">
-                Scan visible access points, compare channel activity, and review channels to test.
+                Results below come from the nearby-network scan, not just your connected access point.
             </p>
         </div>
-        <button class="scan-button" id="nearbyScanBtn" type="button"
-                onclick="scanNearbyNetworks()">
-            <i class="fa-solid fa-tower-broadcast"></i>
-            Scan Nearby Networks
-        </button>
     </div>
     <p id="interferenceMessage" class="scan-message">
         Nearby scanning uses the Windows wireless utility and supported adapter capabilities.
